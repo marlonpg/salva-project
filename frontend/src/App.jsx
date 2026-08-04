@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import LoginPage from "./LoginPage";
 import AdminPage from "./AdminPage";
+import AdminLayout from "./components/AdminLayout";
 
 const queryApiBase = new URLSearchParams(window.location.search).get("apiBase");
 if (queryApiBase) {
@@ -955,7 +956,10 @@ export default function App() {
       ) : activePage === "despesas" ? (
         <DespesasPage apiBase={API_BASE} />
       ) : activePage === "admin" ? (
-        <AdminPage apiBase={API_BASE} />
+        <AdminLayout apiBase={API_BASE} onLogout={() => {
+          localStorage.removeItem("sessionToken");
+          window.location.reload();
+        }} />
       ) : null}
     </main>
   );

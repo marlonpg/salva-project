@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Graphite — Admin</title>
+<style>
+  :root{
+    --bg:#0a0a0c; --panel:rgba(255,255,255,.045); --panel-2:rgba(255,255,255,.07); --panel-3:rgba(255,255,255,.1);
+    --ink:#f5f5f7; --ink-2:#98989f; --ink-3:#5c5c63; --line:rgba(255,255,255,.09);
+    --a1:#5e9bff; --a2:#a06bff; --grad:linear-gradient(135deg,var(--a1),var(--a2));
+    --ok:#5dd57f; --warn:#ffb340; --danger:#ff6961;
+    --radius:16px;
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{font-family:var(--font);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;font-size:15px;line-height:1.5}
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  input,select,textarea{font-family:inherit;color:var(--ink)}
+  :focus-visible{outline:2px solid var(--a1);outline-offset:2px;border-radius:6px}
+
+  /* ---------- login (split) ---------- */
+  #login{min-height:100dvh;display:grid;grid-template-columns:1fr 1fr}
+  .brandside{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:48px}
+  .brandside::before{content:"";position:absolute;inset:-30%;background:
+    radial-gradient(40% 45% at 30% 30%, rgba(94,155,255,.5), transparent 65%),
+    radial-gradient(45% 50% at 75% 65%, rgba(160,107,255,.45), transparent 65%),
+    radial-gradient(35% 40% at 55% 20%, rgba(255,110,199,.25), transparent 65%);
+    filter:blur(60px)}
+  @media (prefers-reduced-motion:no-preference){
+    .brandside::before{animation:breathe 14s ease-in-out infinite alternate}
+    @keyframes breathe{to{transform:rotate(8deg) scale(1.12)}}
+  }
+  .brandside>*{position:relative}
+  .wordmark{display:flex;align-items:center;gap:11px;font-weight:600;font-size:17px;letter-spacing:-.01em}
+  .mark{width:34px;height:34px;border-radius:10px;background:var(--grad);display:grid;place-items:center;font-weight:700;font-size:15px;flex:none}
+  .brand-copy h1{font-size:clamp(30px,3.6vw,46px);font-weight:700;letter-spacing:-.03em;line-height:1.12;margin-bottom:14px}
+  .brand-copy h1 .grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .brand-copy p{color:var(--ink-2);font-size:16.5px;max-width:400px}
+  .brand-foot{color:var(--ink-3);font-size:13px}
+
+  .formside{display:grid;place-items:center;padding:40px 24px;border-left:1px solid var(--line)}
+  .form-box{width:100%;max-width:360px}
+  .form-box h2{font-size:25px;font-weight:600;letter-spacing:-.02em;margin-bottom:6px}
+  .form-box .sub{color:var(--ink-2);margin-bottom:30px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:13px;font-weight:500;color:var(--ink-2);margin-bottom:7px}
+  .field input,.field select,.field textarea{width:100%;height:47px;padding:0 14px;font-size:15px;background:var(--panel);border:1px solid var(--line);border-radius:12px;transition:border-color .15s, box-shadow .15s, background .15s}
+  .field textarea{height:auto;padding:12px 14px;resize:vertical;min-height:80px}
+  .field select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' stroke='%2398989f' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+  .field input::placeholder,.field textarea::placeholder{color:var(--ink-3)}
+  .field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--a1);background:var(--panel-2);box-shadow:0 0 0 3.5px rgba(94,155,255,.18)}
+  .field-hint{font-size:12px;color:var(--ink-3);margin-top:6px}
+  .row-between{display:flex;justify-content:space-between;align-items:center;margin:4px 0 24px}
+  .check{display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--ink-2)}
+  .link{color:var(--a1);font-size:13.5px;text-decoration:none;background:none}
+  .link:hover{text-decoration:underline}
+  .btn-primary{width:100%;height:49px;border-radius:12px;background:var(--grad);color:#fff;font-size:15.5px;font-weight:600;letter-spacing:.01em;transition:filter .15s, transform .1s;box-shadow:0 8px 24px -8px rgba(120,130,255,.5)}
+  .btn-primary:hover{filter:brightness(1.08)}
+  .btn-primary:active{transform:scale(.985)}
+  .foot{margin-top:26px;font-size:13.5px;color:var(--ink-2)}
+
+  /* ---------- app shell (sidebar) ---------- */
+  #app{display:none;min-height:100dvh}
+  #app.active{display:grid;grid-template-columns:236px 1fr}
+  .sidebar{border-right:1px solid var(--line);padding:22px 14px;display:flex;flex-direction:column;gap:26px;position:sticky;top:0;height:100dvh}
+  .side-nav{display:flex;flex-direction:column;gap:3px;flex:1;overflow-y:auto}
+  .side-nav .label{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);padding:0 12px;margin:14px 0 6px}
+  .side-nav a{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:10px;font-size:14px;color:var(--ink-2);text-decoration:none;transition:background .15s,color .15s;cursor:pointer}
+  .side-nav a:hover{color:var(--ink);background:var(--panel)}
+  .side-nav a.current{color:var(--ink);background:var(--panel-2);font-weight:500}
+  .side-nav a .ico{width:18px;text-align:center;opacity:.85;flex:none}
+  .user-chip{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);width:100%;text-align:left;transition:background .15s}
+  .user-chip:hover{background:var(--panel-2)}
+  .avatar{width:32px;height:32px;border-radius:50%;background:var(--grad);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none;color:#fff}
+  .user-chip b{display:block;font-size:13.5px;font-weight:600;line-height:1.25}
+  .user-chip span{font-size:11.5px;color:var(--ink-2)}
+  .user-wrap{position:relative}
+  .dropdown{position:absolute;left:0;bottom:calc(100% + 10px);width:100%;background:#161619;border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 50px -12px rgba(0,0,0,.7);padding:7px;display:none;animation:pop .18s cubic-bezier(.2,.8,.2,1) both;z-index:60}
+  .dropdown.open{display:block}
+  @keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}}
+  .dropdown button{display:flex;width:100%;gap:10px;align-items:center;padding:9px 11px;border-radius:9px;font-size:13.5px;text-align:left}
+  .dropdown button:hover{background:var(--panel-2)}
+  .dropdown button.danger{color:var(--danger)}
+
+  .content{padding:44px clamp(22px,4vw,56px);max-width:1180px}
+  .view{display:none}
+  .view.active{display:block;animation:fadein .35s ease both}
+  @keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+  .topline{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:34px;flex-wrap:wrap}
+  .content h2{font-size:clamp(24px,3.2vw,32px);font-weight:700;letter-spacing:-.025em}
+  .content .lede{color:var(--ink-2);margin-top:4px;max-width:560px}
+  .btn-new{height:40px;padding:0 18px;border-radius:11px;background:var(--grad);color:#fff;font-size:13.5px;font-weight:600;flex:none;display:inline-flex;align-items:center;gap:7px;box-shadow:0 8px 20px -10px rgba(120,130,255,.6)}
+  .btn-new:hover{filter:brightness(1.08)}
+  .btn-outline{height:38px;padding:0 15px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
+  .btn-outline:hover{background:var(--panel-2)}
+  .btn-outline.danger{color:var(--danger);border-color:rgba(255,105,97,.3)}
+  .btn-outline.danger:hover{background:rgba(255,105,97,.1)}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:34px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px;transition:border-color .2s, background .2s}
+  .card:hover{border-color:rgba(255,255,255,.2);background:var(--panel-2)}
+  .card .k{font-size:12.5px;color:var(--ink-2);margin-bottom:10px}
+  .card .v{font-size:28px;font-weight:700;letter-spacing:-.02em}
+  .card .d{font-size:12.5px;color:var(--ink-3);margin-top:6px}
+  .card .d.up{color:var(--ok)}
+
+  .list{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .list .row{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:15px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .list .row:last-child{border-bottom:none}
+  .list .row:hover{background:var(--panel-2)}
+  .list b{font-size:14px;font-weight:600}
+  .list span{display:block;font-size:12.5px;color:var(--ink-2);margin-top:2px}
+  .pill{font-size:11.5px;font-weight:600;padding:4px 11px;border-radius:99px;flex:none;display:inline-flex;align-items:center;gap:5px}
+  .pill.ok{background:rgba(93,213,127,.14);color:var(--ok)}
+  .pill.wip{background:rgba(94,155,255,.15);color:var(--a1)}
+  .pill.rev{background:rgba(255,159,10,.15);color:var(--warn)}
+  .pill.off{background:rgba(255,255,255,.08);color:var(--ink-3)}
+  .pill.dot::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+
+  /* ---------- data table ---------- */
+  .table-wrap{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  table.dtable{width:100%;border-collapse:collapse}
+  .dtable thead th{text-align:left;font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);padding:14px 20px;background:var(--panel-2);border-bottom:1px solid var(--line)}
+  .dtable tbody td{padding:15px 20px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:middle}
+  .dtable tbody tr:last-child td{border-bottom:none}
+  .dtable tbody tr{transition:background .15s}
+  .dtable tbody tr:hover{background:var(--panel)}
+  .person{display:flex;align-items:center;gap:11px}
+  .person .avatar{width:34px;height:34px;font-size:12.5px}
+  .person b{font-size:14px;font-weight:600;display:block}
+  .person span{font-size:12.5px;color:var(--ink-2)}
+  .badges{display:flex;flex-wrap:wrap;gap:6px;max-width:280px}
+  .badge{font-size:11.5px;font-weight:500;padding:4px 10px;border-radius:99px;background:var(--panel-3);color:var(--ink-2);border:1px solid var(--line)}
+  .badge.role{color:var(--a1);border-color:rgba(94,155,255,.3);background:rgba(94,155,255,.1)}
+  .badge.none{color:var(--ink-3);font-style:italic;border-style:dashed}
+  .row-actions{display:flex;gap:8px;justify-content:flex-end}
+  .icon-btn{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--ink-2);transition:background .15s,color .15s}
+  .icon-btn:hover{background:var(--panel-2);color:var(--ink)}
+  .icon-btn.danger:hover{color:var(--danger);background:rgba(255,105,97,.1)}
+
+  /* toggle switch */
+  .toggle{position:relative;width:42px;height:24px;border-radius:99px;background:var(--panel-3);border:1px solid var(--line);flex:none;transition:background .2s;cursor:pointer}
+  .toggle::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s cubic-bezier(.2,.8,.2,1);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+  .toggle.on{background:var(--grad);border-color:transparent}
+  .toggle.on::after{transform:translateX(18px)}
+
+  /* product / role cards */
+  .product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+  .product-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px;display:flex;flex-direction:column;gap:14px;transition:border-color .2s,background .2s}
+  .product-card:hover{border-color:rgba(255,255,255,.2);background:var(--panel-2)}
+  .product-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .product-ico{width:38px;height:38px;border-radius:11px;background:var(--grad);display:grid;place-items:center;font-size:16px;color:#fff;flex:none}
+  .product-card h4{font-size:16px;font-weight:600;letter-spacing:-.01em}
+  .product-card p.desc{font-size:13px;color:var(--ink-2);line-height:1.5}
+  .product-card .perm-count{font-size:12px;color:var(--ink-3);margin-top:auto}
+  .product-card.new{align-items:center;justify-content:center;text-align:center;border-style:dashed;color:var(--ink-2);cursor:pointer;min-height:170px}
+  .product-card.new:hover{color:var(--ink);border-color:var(--a1)}
+  .product-card.new .plus{font-size:26px;margin-bottom:8px}
+
+  /* chips input (permissions) */
+  .chip-input{display:flex;flex-wrap:wrap;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);min-height:47px}
+  .chip{display:flex;align-items:center;gap:6px;background:var(--panel-3);border:1px solid var(--line);border-radius:99px;padding:5px 6px 5px 12px;font-size:12.5px}
+  .chip button{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);font-size:12px}
+  .chip button:hover{background:var(--panel-2);color:var(--ink)}
+  .chip-input input{flex:1;min-width:120px;border:none;background:none;height:28px;padding:0 4px;font-size:13.5px}
+  .chip-input input:focus{outline:none;box-shadow:none}
+  .catalog{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+  .catalog button{font-size:12px;padding:5px 11px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--ink-2)}
+  .catalog button:hover{color:var(--ink);border-color:var(--a1)}
+
+  /* toggle checklist (used for role<->product picking and user<->role picking) */
+  .perm-check-list{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:260px;overflow-y:auto}
+  .perm-check{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .perm-check:last-child{border-bottom:none}
+  .perm-check .info b{font-size:13.5px;font-weight:600;display:block}
+  .perm-check .info span{font-size:12px;color:var(--ink-2)}
+  .effective-box{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+  .effective-box .field-hint{margin:0 0 8px;font-size:12px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+
+  /* ---------- modals ---------- */
+  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);display:none;place-items:center;z-index:100;padding:20px}
+  .scrim.open{display:grid}
+  .modal{width:100%;max-width:440px;background:#131316;border:1px solid var(--line);border-radius:22px;padding:30px;animation:pop .25s cubic-bezier(.2,.8,.2,1) both;max-height:88vh;overflow-y:auto}
+  .modal.lg{max-width:540px}
+  .modal h3{font-size:20px;font-weight:600;margin-bottom:6px;letter-spacing:-.015em}
+  .modal .modal-sub{font-size:13.5px;color:var(--ink-2);margin-bottom:22px}
+  .modal .avatar-lg{width:70px;height:70px;border-radius:50%;background:var(--grad);font-size:25px;font-weight:700;display:grid;place-items:center;margin:0 auto 8px;color:#fff}
+  .modal .change{display:block;margin:0 auto 22px;color:var(--a1);font-size:13.5px}
+  .modal-actions{display:flex;gap:10px;margin-top:24px}
+  .modal-actions .btn-primary{flex:1;height:46px}
+  .btn-ghost{flex:1;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:14.5px;font-weight:500}
+  .btn-ghost:hover{background:var(--panel-2)}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:#f5f5f7;color:#0a0a0c;padding:11px 20px;border-radius:99px;font-size:14px;font-weight:500;opacity:0;pointer-events:none;transition:all .3s cubic-bezier(.2,.8,.2,1);z-index:200;max-width:90vw}
+  .toast.show{opacity:1;transform:translateX(-50%)}
+
+  .mobilebar{display:none}
+  @media (max-width:860px){
+    #login{grid-template-columns:1fr}
+    .brandside{display:none}
+    .formside{border-left:none}
+    #app.active{grid-template-columns:1fr}
+    .sidebar{position:fixed;inset:0 30% 0 0;min-width:250px;background:#101013;z-index:80;transform:translateX(-105%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+    .sidebar.open{transform:none;box-shadow:30px 0 60px rgba(0,0,0,.5)}
+    .mobilebar{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(10,10,12,.8);backdrop-filter:blur(18px);z-index:70}
+    .mobilebar b{font-size:15px}
+    .content{padding:28px 18px}
+    .table-wrap{overflow-x:auto}
+    table.dtable{min-width:620px}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<main id="login">
+  <section class="brandside">
+    <div class="wordmark"><div class="mark">G</div> Graphite</div>
+    <div class="brand-copy">
+      <h1>Work that feels<br><span class="grad">effortless.</span></h1>
+      <p>One quiet place for your projects, your team, and your focus. Nothing extra, nothing missing.</p>
+    </div>
+    <div class="brand-foot">© 2026 Graphite Labs</div>
+  </section>
+  <section class="formside">
+    <form class="form-box" id="login-form">
+      <h2>Welcome back</h2>
+      <p class="sub">Sign in to continue to your workspace.</p>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" type="email" placeholder="you@example.com" autocomplete="email" required>
+      </div>
+      <div class="field">
+        <label for="pass">Password</label>
+        <input id="pass" type="password" placeholder="••••••••" autocomplete="current-password" required>
+      </div>
+      <div class="row-between">
+        <label class="check"><input type="checkbox" checked> Remember me</label>
+        <a href="#" class="link">Forgot password?</a>
+      </div>
+      <button type="submit" class="btn-primary">Sign in</button>
+      <p class="foot">Don't have an account? <a href="#" class="link">Request access</a></p>
+    </form>
+  </section>
+</main>
+
+<!-- ============ APP ============ -->
+<div id="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="wordmark"><div class="mark">G</div> Graphite</div>
+    <nav class="side-nav">
+      <a data-view="dashboard" class="current" onclick="go(this)"><span class="ico">◧</span> Dashboard</a>
+      <div class="label">Administration</div>
+      <a data-view="products" onclick="go(this)"><span class="ico">✦</span> Products</a>
+      <a data-view="roles" onclick="go(this)"><span class="ico">◐</span> Roles</a>
+      <a data-view="users" onclick="go(this)"><span class="ico">◈</span> Users</a>
+      <a data-view="access" onclick="go(this)"><span class="ico">◎</span> Access Permissions</a>
+      <div class="label">Workspace</div>
+      <a data-view="dashboard" onclick="go(this)"><span class="ico">⚙</span> Settings</a>
+    </nav>
+    <div class="user-wrap">
+      <div class="dropdown" id="dropdown">
+        <button onclick="openProfile()">Edit profile</button>
+        <button onclick="toast('Preferences coming soon')">Preferences</button>
+        <button class="danger" onclick="signOut()">Sign out</button>
+      </div>
+      <button class="user-chip" onclick="toggleDrop(event)">
+        <div class="avatar" id="avatar">AC</div>
+        <div><b id="who-name">Ana Costa</b><span id="who-mail">ana@example.com</span></div>
+      </button>
+    </div>
+  </aside>
+
+  <div>
+    <div class="mobilebar">
+      <button onclick="document.getElementById('sidebar').classList.toggle('open')" aria-label="Open menu">☰</button>
+      <b id="mobile-title">Dashboard</b>
+    </div>
+    <main class="content">
+
+      <!-- ===== DASHBOARD ===== -->
+      <section class="view active" id="view-dashboard">
+        <div class="topline">
+          <div>
+            <h2 id="greet">Good evening, Ana</h2>
+            <p class="lede">Here's where everything stands tonight.</p>
+          </div>
+        </div>
+        <div class="cards">
+          <div class="card"><div class="k">Registered users</div><div class="v" id="stat-users">6</div><div class="d up">▲ 1 this week</div></div>
+          <div class="card"><div class="k">Roles defined</div><div class="v" id="stat-roles">3</div><div class="d">Bundle products together</div></div>
+          <div class="card"><div class="k">Products</div><div class="v" id="stat-products">4</div><div class="d">Permission building blocks</div></div>
+          <div class="card"><div class="k">Pending activations</div><div class="v" id="stat-pending">2</div><div class="d">Awaiting sign-in</div></div>
+        </div>
+        <div class="list">
+          <div class="row"><div><b>Role assigned — Beatriz Nunes</b><span>Manager · 2 hours ago</span></div><span class="pill ok dot">Assigned</span></div>
+          <div class="row"><div><b>Activation code sent — Diego Alves</b><span>diego@example.com · yesterday</span></div><span class="pill wip dot">Sent</span></div>
+          <div class="row"><div><b>Role created — Manager</b><span>2 products · 3 days ago</span></div><span class="pill ok dot">Created</span></div>
+          <div class="row"><div><b>User deactivated — Marcos Lima</b><span>marcos@example.com · 5 days ago</span></div><span class="pill off dot">Deactivated</span></div>
+        </div>
+      </section>
+
+      <!-- ===== PRODUCTS ===== -->
+      <section class="view" id="view-products">
+        <div class="topline">
+          <div>
+            <h2>Products</h2>
+            <p class="lede">Define the individual permissions available in your system. Products are the building blocks that Roles are made of.</p>
+          </div>
+          <button class="btn-new" onclick="openProductModal()">+ New product</button>
+        </div>
+        <div class="product-grid" id="product-grid"></div>
+      </section>
+
+      <!-- ===== ROLES ===== -->
+      <section class="view" id="view-roles">
+        <div class="topline">
+          <div>
+            <h2>Roles</h2>
+            <p class="lede">Bundle products into a Role, then assign that Role to one or more users.</p>
+          </div>
+          <button class="btn-new" onclick="openRoleModal()">+ New role</button>
+        </div>
+        <div class="product-grid" id="role-grid"></div>
+      </section>
+
+      <!-- ===== USERS ===== -->
+      <section class="view" id="view-users">
+        <div class="topline">
+          <div>
+            <h2>Users</h2>
+            <p class="lede">Create new users and activate or deactivate existing accounts.</p>
+          </div>
+          <button class="btn-new" onclick="openNewUserModal()">+ New user</button>
+        </div>
+        <div class="table-wrap">
+          <table class="dtable">
+            <thead><tr><th>User</th><th>Role</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead>
+            <tbody id="users-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ===== ACCESS PERMISSIONS ===== -->
+      <section class="view" id="view-access">
+        <div class="topline">
+          <div>
+            <h2>Access Permissions</h2>
+            <p class="lede">Grant or revoke Roles for each registered user, and send activation codes by email.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="dtable">
+            <thead><tr><th>User</th><th>Roles</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead>
+            <tbody id="access-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- ============ PROFILE MODAL ============ -->
+<div class="scrim" id="scrim-profile" onclick="if(event.target===this)closeModal('scrim-profile')">
+  <div class="modal" role="dialog" aria-label="Edit profile">
+    <h3>Edit profile</h3>
+    <p class="modal-sub">Update your personal information.</p>
+    <div class="avatar-lg" id="avatar-lg">AC</div>
+    <button class="change">Change photo</button>
+    <div class="field"><label for="p-name">Full name</label><input id="p-name" value="Ana Costa"></div>
+    <div class="field"><label for="p-mail">Email</label><input id="p-mail" type="email" value="ana@example.com"></div>
+    <div class="field"><label for="p-role">Title</label><input id="p-role" value="Product Designer"></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal('scrim-profile')">Cancel</button>
+      <button class="btn-primary" onclick="saveProfile()">Save changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ NEW USER MODAL ============ -->
+<div class="scrim" id="modal-new-user" onclick="if(event.target===this)closeModal('modal-new-user')">
+  <div class="modal" role="dialog" aria-label="New user">
+    <h3>New user</h3>
+    <p class="modal-sub">They'll appear as pending until you send an activation code. You can add more roles later from Access Permissions.</p>
+    <div class="field"><label for="nu-name">Full name</label><input id="nu-name" placeholder="e.g. Rafael Souza"></div>
+    <div class="field"><label for="nu-mail">Email</label><input id="nu-mail" type="email" placeholder="rafael@example.com"></div>
+    <div class="field"><label for="nu-role">Starting role</label>
+      <select id="nu-role"></select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal('modal-new-user')">Cancel</button>
+      <button class="btn-primary" onclick="createUser()">Create user</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MANAGE ACCESS (ROLES) MODAL ============ -->
+<div class="scrim" id="modal-access" onclick="if(event.target===this)closeModal('modal-access')">
+  <div class="modal lg" role="dialog" aria-label="Manage access">
+    <h3>Manage access</h3>
+    <p class="modal-sub" id="access-modal-sub">Choose which roles this user has.</p>
+    <div class="perm-check-list" id="access-check-list"></div>
+    <div class="effective-box">
+      <p class="field-hint">Effective product access</p>
+      <div class="badges" id="access-effective-badges"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal('modal-access')">Cancel</button>
+      <button class="btn-primary" onclick="saveAccess()">Save access</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ NEW / EDIT PRODUCT MODAL ============ -->
+<div class="scrim" id="modal-product" onclick="if(event.target===this)closeModal('modal-product')">
+  <div class="modal lg" role="dialog" aria-label="New product">
+    <h3 id="product-modal-title">New product</h3>
+    <p class="modal-sub">A product is a named permission. Roles are built by combining products.</p>
+    <div class="field"><label for="pr-name">Product name</label><input id="pr-name" placeholder="e.g. Billing Manager"></div>
+    <div class="field"><label for="pr-desc">Description</label><textarea id="pr-desc" placeholder="What can users with this product do?"></textarea></div>
+    <div class="field">
+      <label>Permissions</label>
+      <div class="chip-input" id="pr-chip-input" onclick="document.getElementById('pr-chip-add').focus()">
+        <input id="pr-chip-add" placeholder="Type a permission and press Enter" onkeydown="handleChipKey(event)">
+      </div>
+      <div class="catalog" id="pr-catalog"></div>
+      <p class="field-hint">Press Enter to add, or pick a suggestion above.</p>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal('modal-product')">Cancel</button>
+      <button class="btn-primary" onclick="saveProduct()">Save product</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ NEW / EDIT ROLE MODAL ============ -->
+<div class="scrim" id="modal-role" onclick="if(event.target===this)closeModal('modal-role')">
+  <div class="modal lg" role="dialog" aria-label="New role">
+    <h3 id="role-modal-title">New role</h3>
+    <p class="modal-sub">A role bundles one or more products. Assign roles to users from Access Permissions.</p>
+    <div class="field"><label for="ro-name">Role name</label><input id="ro-name" placeholder="e.g. Manager"></div>
+    <div class="field"><label for="ro-desc">Description</label><textarea id="ro-desc" placeholder="Who is this role for, and what can they do?"></textarea></div>
+    <div class="field">
+      <label>Products included</label>
+      <div class="perm-check-list" id="role-product-list"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal('modal-role')">Cancel</button>
+      <button class="btn-primary" onclick="saveRole()">Save role</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const $=s=>document.querySelector(s);
+  const $$=s=>document.querySelectorAll(s);
+
+  /* ---------------- data ---------------- */
+  const PERMISSION_CATALOG=["View reports","Edit billing","Manage team","API access","Export data","Manage integrations","View analytics","Send campaigns"];
+
+  let products=[
+    {id:1,name:"Reporting Suite",desc:"Read-only access to analytics and exportable reports.",perms:["View reports","View analytics","Export data"]},
+    {id:2,name:"Billing Manager",desc:"Manage invoices, payment methods and billing settings.",perms:["Edit billing","View reports"]},
+    {id:3,name:"Team Admin",desc:"Manage members, roles and workspace settings.",perms:["Manage team","API access"]},
+    {id:4,name:"Marketing Tools",desc:"Access campaign tools and integrations.",perms:["Send campaigns","Manage integrations"]},
+  ];
+  let nextProductId=5;
+
+  let roles=[
+    {id:1,name:"Administrator",desc:"Full access across the workspace.",productIds:[1,2,3,4]},
+    {id:2,name:"Manager",desc:"Day-to-day access to reporting and campaigns.",productIds:[1,4]},
+    {id:3,name:"Member",desc:"Basic reporting access only.",productIds:[1]},
+  ];
+  let nextRoleId=4;
+
+  let users=[
+    {id:1,name:"Ana Costa",email:"ana@example.com",status:"active",roleIds:[1]},
+    {id:2,name:"Beatriz Nunes",email:"beatriz@example.com",status:"active",roleIds:[2]},
+    {id:3,name:"Diego Alves",email:"diego@example.com",status:"pending",roleIds:[]},
+    {id:4,name:"Marcos Lima",email:"marcos@example.com",status:"inactive",roleIds:[3]},
+    {id:5,name:"Julia Prado",email:"julia@example.com",status:"active",roleIds:[2]},
+    {id:6,name:"Rafael Souza",email:"rafael@example.com",status:"pending",roleIds:[]},
+  ];
+  let nextUserId=7;
+  let accessUserId=null;
+  let editingProductId=null;
+  let editingRoleId=null;
+  let draftPerms=[];
+
+  const initials=n=>n.trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+
+  /* ---------------- derived access helpers ---------------- */
+  function userRoles(u){ return roles.filter(r=>u.roleIds.includes(r.id)); }
+  function effectiveProducts(u){
+    const ids=new Set();
+    userRoles(u).forEach(r=>r.productIds.forEach(id=>ids.add(id)));
+    return products.filter(p=>ids.has(p.id));
+  }
+  function rolesUsingProduct(pid){ return roles.filter(r=>r.productIds.includes(pid)); }
+
+  /* ---------------- login / nav ---------------- */
+  $('#login-form').addEventListener('submit',e=>{
+    e.preventDefault();
+    $('#login').style.display='none';
+    $('#app').classList.add('active');
+    renderAll();
+  });
+  function signOut(){$('#dropdown').classList.remove('open');$('#app').classList.remove('active');$('#login').style.display='grid';}
+  function toggleDrop(e){e.stopPropagation();$('#dropdown').classList.toggle('open');}
+  document.addEventListener('click',e=>{if(!e.target.closest('.user-wrap'))$('#dropdown').classList.remove('open');});
+
+  function go(el){
+    const view=el.dataset.view;
+    $$('.side-nav a').forEach(a=>a.classList.remove('current'));
+    $$(`.side-nav a[data-view="${view}"]`).forEach(a=>a.classList.add('current'));
+    $$('.view').forEach(v=>v.classList.remove('active'));
+    $('#view-'+view).classList.add('active');
+    $('#mobile-title').textContent=el.textContent.trim();
+    $('#sidebar').classList.remove('open');
+  }
+
+  /* ---------------- modal helpers ---------------- */
+  function openModal(id){$('#'+id).classList.add('open');}
+  function closeModal(id){$('#'+id).classList.remove('open');}
+  function openProfile(){$('#dropdown').classList.remove('open');openModal('scrim-profile');}
+  function saveProfile(){
+    const n=$('#p-name').value||'User', m=$('#p-mail').value;
+    $('#who-name').textContent=n;$('#who-mail').textContent=m;
+    $('#avatar').textContent=initials(n);$('#avatar-lg').textContent=initials(n);
+    $('#greet').textContent=`Good evening, ${n.split(' ')[0]}`;
+    closeModal('scrim-profile');toast('Profile saved');
+  }
+  let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('show'),2400);}
+
+  /* ---------------- users ---------------- */
+  function statusPill(status){
+    if(status==='active') return '<span class="pill ok dot">Active</span>';
+    if(status==='pending') return '<span class="pill wip dot">Pending</span>';
+    return '<span class="pill off dot">Inactive</span>';
+  }
+  function renderUsers(){
+    $('#users-tbody').innerHTML=users.map(u=>{
+      const rs=userRoles(u);
+      const roleLabel=rs.length ? rs.map(r=>r.name).join(', ') : '<span style="color:var(--ink-3)">No role</span>';
+      return `
+      <tr>
+        <td><div class="person"><div class="avatar">${initials(u.name)}</div><div><b>${u.name}</b><span>${u.email}</span></div></div></td>
+        <td>${roleLabel}</td>
+        <td>${statusPill(u.status)}</td>
+        <td>
+          <div class="row-actions">
+            ${u.status==='pending' ? `<button class="btn-outline" onclick="sendActivation(${u.id})">Send code</button>` : ''}
+            ${u.status==='active'
+              ? `<button class="btn-outline" onclick="setStatus(${u.id},'inactive')">Deactivate</button>`
+              : (u.status==='inactive' ? `<button class="btn-outline" onclick="setStatus(${u.id},'active')">Activate</button>` : '')}
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+    $('#stat-users').textContent=users.length;
+    $('#stat-pending').textContent=users.filter(u=>u.status==='pending').length;
+  }
+  function setStatus(id,status){
+    const u=users.find(x=>x.id===id); u.status=status;
+    renderUsers(); renderAccess();
+    toast(status==='active' ? `${u.name} activated` : `${u.name} deactivated`);
+  }
+  function openNewUserModal(){
+    const sel=$('#nu-role');
+    sel.innerHTML='<option value="">No role yet</option>'+roles.map(r=>`<option value="${r.id}">${r.name}</option>`).join('');
+    $('#nu-name').value=''; $('#nu-mail').value='';
+    openModal('modal-new-user');
+  }
+  function createUser(){
+    const name=$('#nu-name').value.trim(), email=$('#nu-mail').value.trim(), roleVal=$('#nu-role').value;
+    if(!name||!email){toast('Enter a name and email');return;}
+    users.push({id:nextUserId++,name,email,status:'pending',roleIds:roleVal?[+roleVal]:[]});
+    closeModal('modal-new-user'); renderUsers(); renderAccess(); renderRoles();
+    toast(`${name} created — pending activation`);
+  }
+  function sendActivation(id){
+    const u=users.find(x=>x.id===id);
+    toast(`Activation code sent to ${u.email}`);
+  }
+
+  /* ---------------- access permissions (role assignment) ---------------- */
+  function renderAccess(){
+    $('#access-tbody').innerHTML=users.map(u=>{
+      const rs=userRoles(u);
+      const badges=rs.length
+        ? rs.map(r=>`<span class="badge role">${r.name}</span>`).join('')
+        : `<span class="badge none">No roles</span>`;
+      return `
+      <tr>
+        <td><div class="person"><div class="avatar">${initials(u.name)}</div><div><b>${u.name}</b><span>${u.email}</span></div></div></td>
+        <td><div class="badges">${badges}</div></td>
+        <td>${statusPill(u.status)}</td>
+        <td>
+          <div class="row-actions">
+            <button class="btn-outline" onclick="sendActivation(${u.id})">Send code</button>
+            <button class="btn-outline" onclick="openAccess(${u.id})">Manage access</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+  function openAccess(id){
+    accessUserId=id;
+    const u=users.find(x=>x.id===id);
+    $('#access-modal-sub').textContent=`Choose which roles ${u.name} has.`;
+    $('#access-check-list').innerHTML=roles.map(r=>`
+      <div class="perm-check">
+        <div class="info"><b>${r.name}</b><span>${r.productIds.length} product${r.productIds.length!==1?'s':''} · ${r.desc||'No description'}</span></div>
+        <div class="toggle ${u.roleIds.includes(r.id)?'on':''}" data-rid="${r.id}" onclick="this.classList.toggle('on');updateEffectivePreview()"></div>
+      </div>`).join('');
+    updateEffectivePreview();
+    openModal('modal-access');
+  }
+  function updateEffectivePreview(){
+    const onIds=[...$$('#access-check-list .toggle.on')].map(t=>+t.dataset.rid);
+    const pids=new Set();
+    roles.filter(r=>onIds.includes(r.id)).forEach(r=>r.productIds.forEach(id=>pids.add(id)));
+    const perms=products.filter(p=>pids.has(p.id));
+    $('#access-effective-badges').innerHTML=perms.length
+      ? perms.map(p=>`<span class="badge">${p.name}</span>`).join('')
+      : `<span class="badge none">No product access</span>`;
+  }
+  function saveAccess(){
+    const u=users.find(x=>x.id===accessUserId);
+    const toggles=$$('#access-check-list .toggle');
+    u.roleIds=[...toggles].filter(t=>t.classList.contains('on')).map(t=>+t.dataset.rid);
+    closeModal('modal-access'); renderAccess(); renderUsers(); renderRoles();
+    toast(`Access updated for ${u.name}`);
+  }
+
+  /* ---------------- products ---------------- */
+  function renderProducts(){
+    $('#product-grid').innerHTML=products.map(p=>`
+      <div class="product-card">
+        <div class="product-head">
+          <div class="product-ico">✦</div>
+          <div class="row-actions">
+            <button class="icon-btn" title="Edit" onclick="openProductModal(${p.id})">✎</button>
+            <button class="icon-btn danger" title="Delete" onclick="deleteProduct(${p.id})">✕</button>
+          </div>
+        </div>
+        <h4>${p.name}</h4>
+        <p class="desc">${p.desc||'No description.'}</p>
+        <div class="badges">${p.perms.map(pm=>`<span class="badge">${pm}</span>`).join('')}</div>
+        <div class="perm-count">${p.perms.length} permission${p.perms.length!==1?'s':''} · used in ${rolesUsingProduct(p.id).length} role${rolesUsingProduct(p.id).length!==1?'s':''}</div>
+      </div>`).join('') + `
+      <div class="product-card new" onclick="openProductModal()">
+        <div><div class="plus">+</div>New product</div>
+      </div>`;
+    $('#stat-products').textContent=products.length;
+  }
+  function renderCatalog(){
+    $('#pr-catalog').innerHTML=PERMISSION_CATALOG.map(p=>`<button type="button" onclick="addPerm('${p.replace(/'/g,"\\'")}')">+ ${p}</button>`).join('');
+  }
+  function renderChips(){
+    const wrap=$('#pr-chip-input');
+    const input=$('#pr-chip-add');
+    wrap.querySelectorAll('.chip').forEach(c=>c.remove());
+    draftPerms.forEach(p=>{
+      const chip=document.createElement('span');
+      chip.className='chip';
+      chip.innerHTML=`${p} <button type="button" onclick="removePerm('${p.replace(/'/g,"\\'")}')">✕</button>`;
+      wrap.insertBefore(chip,input);
+    });
+  }
+  function addPerm(p){
+    p=p.trim(); if(!p||draftPerms.includes(p)) return;
+    draftPerms.push(p); renderChips();
+  }
+  function removePerm(p){ draftPerms=draftPerms.filter(x=>x!==p); renderChips(); }
+  function handleChipKey(e){
+    if(e.key==='Enter'){ e.preventDefault(); addPerm(e.target.value); e.target.value=''; }
+  }
+  function openProductModal(id){
+    editingProductId=id||null;
+    const p=id ? products.find(x=>x.id===id) : null;
+    $('#product-modal-title').textContent=p ? 'Edit product' : 'New product';
+    $('#pr-name').value=p?p.name:'';
+    $('#pr-desc').value=p?p.desc:'';
+    draftPerms=p?[...p.perms]:[];
+    renderCatalog(); renderChips();
+    openModal('modal-product');
+  }
+  function saveProduct(){
+    const name=$('#pr-name').value.trim(), desc=$('#pr-desc').value.trim();
+    if(!name){toast('Give the product a name');return;}
+    if(editingProductId){
+      const p=products.find(x=>x.id===editingProductId);
+      p.name=name; p.desc=desc; p.perms=[...draftPerms];
+    } else {
+      products.push({id:nextProductId++,name,desc,perms:[...draftPerms]});
+    }
+    closeModal('modal-product'); renderProducts(); renderRoles(); renderAccess();
+    toast(`Product "${name}" saved`);
+  }
+  function deleteProduct(id){
+    const p=products.find(x=>x.id===id);
+    products=products.filter(x=>x.id!==id);
+    roles.forEach(r=>r.productIds=r.productIds.filter(pid=>pid!==id));
+    renderProducts(); renderRoles(); renderAccess();
+    toast(`Product "${p.name}" deleted`);
+  }
+
+  /* ---------------- roles ---------------- */
+  function renderRoles(){
+    $('#role-grid').innerHTML=roles.map(r=>{
+      const userCount=users.filter(u=>u.roleIds.includes(r.id)).length;
+      return `
+      <div class="product-card">
+        <div class="product-head">
+          <div class="product-ico">◐</div>
+          <div class="row-actions">
+            <button class="icon-btn" title="Edit" onclick="openRoleModal(${r.id})">✎</button>
+            <button class="icon-btn danger" title="Delete" onclick="deleteRole(${r.id})">✕</button>
+          </div>
+        </div>
+        <h4>${r.name}</h4>
+        <p class="desc">${r.desc||'No description.'}</p>
+        <div class="badges">${r.productIds.map(pid=>{const p=products.find(x=>x.id===pid);return p?`<span class="badge">${p.name}</span>`:'';}).join('')||'<span class="badge none">No products</span>'}</div>
+        <div class="perm-count">${r.productIds.length} product${r.productIds.length!==1?'s':''} · ${userCount} user${userCount!==1?'s':''} assigned</div>
+      </div>`;
+    }).join('') + `
+      <div class="product-card new" onclick="openRoleModal()">
+        <div><div class="plus">+</div>New role</div>
+      </div>`;
+    $('#stat-roles').textContent=roles.length;
+  }
+  function openRoleModal(id){
+    editingRoleId=id||null;
+    const r=id ? roles.find(x=>x.id===id) : null;
+    $('#role-modal-title').textContent=r ? 'Edit role' : 'New role';
+    $('#ro-name').value=r?r.name:'';
+    $('#ro-desc').value=r?r.desc:'';
+    $('#role-product-list').innerHTML=products.map(p=>`
+      <div class="perm-check">
+        <div class="info"><b>${p.name}</b><span>${p.perms.length} permission${p.perms.length!==1?'s':''}</span></div>
+        <div class="toggle ${r&&r.productIds.includes(p.id)?'on':''}" data-pid="${p.id}" onclick="this.classList.toggle('on')"></div>
+      </div>`).join('') || '<div class="perm-check"><div class="info"><span>No products yet — create one first.</span></div></div>';
+    openModal('modal-role');
+  }
+  function saveRole(){
+    const name=$('#ro-name').value.trim(), desc=$('#ro-desc').value.trim();
+    if(!name){toast('Give the role a name');return;}
+    const productIds=[...$$('#role-product-list .toggle')].filter(t=>t.classList.contains('on')).map(t=>+t.dataset.pid);
+    if(editingRoleId){
+      const r=roles.find(x=>x.id===editingRoleId);
+      r.name=name; r.desc=desc; r.productIds=productIds;
+    } else {
+      roles.push({id:nextRoleId++,name,desc,productIds});
+    }
+    closeModal('modal-role'); renderRoles(); renderUsers(); renderAccess(); renderProducts();
+    toast(`Role "${name}" saved`);
+  }
+  function deleteRole(id){
+    const r=roles.find(x=>x.id===id);
+    roles=roles.filter(x=>x.id!==id);
+    users.forEach(u=>u.roleIds=u.roleIds.filter(rid=>rid!==id));
+    renderRoles(); renderUsers(); renderAccess(); renderProducts();
+    toast(`Role "${r.name}" deleted`);
+  }
+
+  function renderAll(){ renderProducts(); renderRoles(); renderUsers(); renderAccess(); }
+</script>
+</body>
+</html>

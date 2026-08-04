@@ -230,6 +230,10 @@ public class AuthService {
 	}
 
 	private LoginRequestDTO toDTO(LoginRequest request) {
+		String code = accessCodeRepo.findLatestByLoginRequestId(request.getId())
+			.map(ac -> ac.getCode())
+			.orElse(null);
+
 		return new LoginRequestDTO(
 			request.getId(),
 			request.getEmail(),
@@ -237,7 +241,7 @@ public class AuthService {
 			request.getRequestedAt(),
 			request.getApprovedAt(),
 			request.getApprovedBy(),
-			null
+			code
 		);
 	}
 }

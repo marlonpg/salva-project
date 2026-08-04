@@ -384,7 +384,252 @@ databaseChangeLog:
                   constraints:
                     nullable: false
   - changeSet:
-      id: 009-insert-admin-login-request
+      id: 009-create-admin-user-table
+      author: claude
+      changes:
+        - createTable:
+            tableName: admin_user
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_admin_user
+                    nullable: false
+              - column:
+                  name: email
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_admin_user_email
+              - column:
+                  name: full_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: is_active
+                  type: BOOLEAN
+                  defaultValue: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 010-create-admin-product-table
+      author: claude
+      changes:
+        - createTable:
+            tableName: admin_product
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_admin_product
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: TEXT
+                  constraints:
+                    nullable: true
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 011-create-admin-permission-table
+      author: claude
+      changes:
+        - createTable:
+            tableName: admin_permission
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_admin_permission
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: TEXT
+                  constraints:
+                    nullable: true
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 012-create-admin-role-table
+      author: claude
+      changes:
+        - createTable:
+            tableName: admin_role
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_admin_role
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: TEXT
+                  constraints:
+                    nullable: true
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 013-create-admin-role-product-table
+      author: claude
+      changes:
+        - createTable:
+            tableName: admin_role_product
+            columns:
+              - column:
+                  name: role_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: product_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+            primaryKey:
+              columnNames: role_id, product_id
+              constraintName: pk_admin_role_product
+        - addForeignKeyConstraint:
+            baseTableName: admin_role_product
+            baseColumnNames: role_id
+            referencedTableName: admin_role
+            referencedColumnNames: id
+            constraintName: fk_admin_role_product_role
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: admin_role_product
+            baseColumnNames: product_id
+            referencedTableName: admin_product
+            referencedColumnNames: id
+            constraintName: fk_admin_role_product_product
+            onDelete: CASCADE
+
+  - changeSet:
+      id: 014-create-admin-user-role-table
+      author: claude
+      changes:
+        - createTable:
+            tableName: admin_user_role
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_admin_user_role
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: role_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+            uniqueConstraints:
+              - uniqueConstraint:
+                  columnNames: user_id, role_id
+                  constraintName: uq_admin_user_role
+        - addForeignKeyConstraint:
+            baseTableName: admin_user_role
+            baseColumnNames: user_id
+            referencedTableName: admin_user
+            referencedColumnNames: id
+            constraintName: fk_admin_user_role_user
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: admin_user_role
+            baseColumnNames: role_id
+            referencedTableName: admin_role
+            referencedColumnNames: id
+            constraintName: fk_admin_user_role_role
+            onDelete: CASCADE
+
+  - changeSet:
+      id: 015-insert-admin-login-request
       author: copilot
       changes:
         - insert:
