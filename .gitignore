@@ -1,2 +1,9 @@
 certs/
 sheets-docs/
+
+# Local environment and secrets
+backend/src/main/resources/application.properties
+.env
+.env.local
+*.pem
+*.key
