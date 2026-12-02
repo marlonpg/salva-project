@@ -156,7 +156,7 @@ label.checkbox-label {
   padding-bottom: max(32px, env(safe-area-inset-bottom));
   padding-left: max(16px, env(safe-area-inset-left));
   padding-right: max(16px, env(safe-area-inset-right));
-  animation: page-in 0.4s var(--ease) both;
+  animation: page-in 0.4s var(--ease) backwards;
 }
 
 .hero {
@@ -806,7 +806,7 @@ label.checkbox-label {
 }
 
 .page-view {
-  animation: page-in 0.3s var(--ease) both;
+  animation: page-in 0.3s var(--ease) backwards;
 }
 
 /* ============ Feedback ============ */

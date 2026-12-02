@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 /* ---------- Toasts ---------- */
 
@@ -94,12 +95,14 @@ export function Modal({ open, onClose, children, className = "" }) {
 
   if (!mounted) return null;
 
-  return (
+  // Portal to <body> so no transformed/animated ancestor can break position: fixed
+  return createPortal(
     <div className={`modal-backdrop${closing ? " closing" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={cardRef} className={`modal-card ${className}${closing ? " closing" : ""}`} role="dialog" aria-modal="true">
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
