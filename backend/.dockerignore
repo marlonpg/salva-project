@@ -6,3 +6,6 @@ mvnw
 mvnw.cmd
 HELP.md
 *.log
+
+# never bake local secrets into the image
+src/main/resources/application-local.properties

@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import LoginPage from "./LoginPage";
 import AdminPage from "./AdminPage";
+import {
+  AnimatedNumber, ConfirmDialog, EmptyState, Modal, SkeletonRows, Spinner, StatusTag,
+  useRowMenuDismiss, useToast
+} from "./ui";
 
 const queryApiBase = new URLSearchParams(window.location.search).get("apiBase");
 if (queryApiBase) {
@@ -79,6 +83,56 @@ function formatDate(dateText) {
   return date.toLocaleDateString("pt-BR");
 }
 
+/** Normalises a date to a sortable "YYYY-MM-DD" string (handles ISO strings, [y,m,d] arrays, dd-MM-yyyy). */
+function dateSortKey(value) {
+  if (!value) return "";
+  if (Array.isArray(value)) {
+    const [y, m, d] = value;
+    return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+  const text = String(value).trim();
+  const br = text.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+  return br ? `${br[3]}-${br[2]}-${br[1]}` : text.slice(0, 10);
+}
+
+/** Sorts a copy of list by sort = { key, dir, type: "date" | "number" | "text" }; ties fall back to id desc. */
+function sortList(list, sort) {
+  const sign = sort.dir === "asc" ? 1 : -1;
+  const value = (row) => {
+    const raw = row[sort.key];
+    if (sort.type === "date") return dateSortKey(raw);
+    if (sort.type === "number") return Number(raw || 0);
+    return String(raw ?? "").toLowerCase();
+  };
+  return [...list].sort((a, b) => {
+    const av = value(a);
+    const bv = value(b);
+    // rows without a value always go last, whatever the direction
+    if (av === "" && bv !== "") return 1;
+    if (bv === "" && av !== "") return -1;
+    const cmp = typeof av === "number" ? av - bv : av.localeCompare(bv, "pt-BR");
+    return cmp !== 0 ? cmp * sign : Number(b.id || 0) - Number(a.id || 0);
+  });
+}
+
+function SortTh({ label, field, type, sort, onSort }) {
+  const active = sort.key === field;
+  return (
+    <th aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" className={`sort-btn${active ? " active" : ""}`} onClick={() => onSort(field, type)}>
+        {label}
+        <span className="sort-arrow" aria-hidden="true">{active ? (sort.dir === "asc" ? "↑" : "↓") : "↕"}</span>
+      </button>
+    </th>
+  );
+}
+
+function nextSort(current, key, type) {
+  return current.key === key
+    ? { ...current, dir: current.dir === "desc" ? "asc" : "desc" }
+    : { key, type, dir: "desc" };
+}
+
 function EditIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -91,6 +145,14 @@ function DeleteIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d="M6 7h12l-1 14H7L6 7Zm3-3h6l1 2h4v2H4V6h4l1-2Zm1 6v8h2v-8h-2Zm4 0v8h2v-8h-2Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z" fill="currentColor" />
     </svg>
   );
 }
@@ -119,6 +181,7 @@ const emptyExpenseForm = {
 };
 
 function DespesasPage({ apiBase }) {
+  const toast = useToast();
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -130,13 +193,15 @@ function DespesasPage({ apiBase }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyExpenseForm);
+  const [sort, setSort] = useState({ key: "dataLancamento", type: "date", dir: "desc" });
 
   const expenseApiBase = apiBase.replace("/transport-requests", "") + "/expenses";
 
   async function loadExpenses() {
     try {
-      setLoading(true);
       setError("");
       const response = await fetchWithAuth(expenseApiBase);
       if (!response.ok) throw new Error("Falha ao carregar despesas");
@@ -154,7 +219,7 @@ function DespesasPage({ apiBase }) {
 
   const filteredExpenses = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return expenses
+    return sortList(expenses, sort)
       .filter(exp => {
         const matchesStart = !startDate || (exp.dataLancamento && exp.dataLancamento >= startDate);
         const matchesEnd = !endDate || (exp.dataLancamento && exp.dataLancamento <= endDate);
@@ -162,9 +227,8 @@ function DespesasPage({ apiBase }) {
         const matchesPago = pagoFilter === "ALL" || (pagoFilter === "SIM" ? exp.pago : !exp.pago);
         const matchesText = !term || exp.referencia.toLowerCase().includes(term) || (exp.requerente || "").toLowerCase().includes(term);
         return matchesStart && matchesEnd && matchesCategoria && matchesPago && matchesText;
-      })
-      .sort((a, b) => (a.dataLancamento || "").localeCompare(b.dataLancamento || "") * -1);
-  }, [expenses, search, categoriaFilter, pagoFilter, startDate, endDate]);
+      });
+  }, [expenses, search, categoriaFilter, pagoFilter, startDate, endDate, sort]);
 
   const totals = useMemo(() => ({
     count: filteredExpenses.length,
@@ -193,47 +257,48 @@ function DespesasPage({ apiBase }) {
     setModalOpen(true);
   }
 
+  function closeModal() {
+    if (!saving) setModalOpen(false);
+  }
+
   async function saveExpense() {
-    const method = form.id ? "PUT" : "POST";
-    const url = form.id ? `${expenseApiBase}/${form.id}` : expenseApiBase;
+    const isEdit = Boolean(form.id);
+    const url = isEdit ? `${expenseApiBase}/${form.id}` : expenseApiBase;
 
     try {
+      setSaving(true);
       const response = await fetchWithAuth(url, {
-        method,
+        method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form)
       });
 
       if (!response.ok) throw new Error("Falha ao salvar despesa");
       setModalOpen(false);
+      toast.success(isEdit ? "Despesa atualizada" : "Despesa criada");
       await loadExpenses();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
     }
   }
 
-  function togglePago(id) {
-    const exp = expenses.find(e => e.id === id);
-    if (exp) {
-      saveExpenseToggle(id, !exp.pago);
-    }
-  }
-
-  async function saveExpenseToggle(id, newPago) {
-    const exp = expenses.find(e => e.id === id);
-    if (!exp) return;
-
+  async function togglePago(exp) {
+    const newPago = !exp.pago;
+    // optimistic update: flip immediately, roll back on failure
+    setExpenses(list => list.map(e => e.id === exp.id ? { ...e, pago: newPago } : e));
     try {
-      const response = await fetch(`${expenseApiBase}/${id}`, {
+      const response = await fetchWithAuth(`${expenseApiBase}/${exp.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...exp, pago: newPago, occurrences: null })
       });
-
       if (!response.ok) throw new Error("Falha ao atualizar");
-      await loadExpenses();
+      toast.success(newPago ? "Marcada como paga" : "Marcada como pendente");
     } catch (err) {
-      alert(err.message);
+      setExpenses(list => list.map(e => e.id === exp.id ? { ...e, pago: exp.pago } : e));
+      toast.error(err.message);
     }
   }
 
@@ -244,30 +309,34 @@ function DespesasPage({ apiBase }) {
 
   async function confirmDelete() {
     try {
-      const response = await fetch(`${expenseApiBase}/${pendingDeleteId}`, { method: "DELETE" });
+      setDeleting(true);
+      const response = await fetchWithAuth(`${expenseApiBase}/${pendingDeleteId}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Falha ao excluir");
       setConfirmOpen(false);
       setPendingDeleteId(null);
+      toast.success("Despesa excluída");
       await loadExpenses();
     } catch (err) {
-      alert(err.message);
+      toast.error(err.message);
+    } finally {
+      setDeleting(false);
     }
   }
 
   return (
-    <>
+    <div className="page-view">
       <section className="toolbar">
-        <input type="search" placeholder="Buscar por referência ou requerente" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select value={categoriaFilter} onChange={(e) => setCategoriaFilter(e.target.value)}>
+        <input type="search" aria-label="Buscar" placeholder="Buscar por referência ou requerente" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select aria-label="Categoria" value={categoriaFilter} onChange={(e) => setCategoriaFilter(e.target.value)}>
           <option value="ALL">Todas as categorias</option>
           {expenseCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
         </select>
-        <select value={pagoFilter} onChange={(e) => setPagoFilter(e.target.value)}>
+        <select aria-label="Status de pagamento" value={pagoFilter} onChange={(e) => setPagoFilter(e.target.value)}>
           <option value="ALL">Todos</option>
           <option value="SIM">Pago</option>
           <option value="NAO">Pendente</option>
         </select>
-        <button className="btn btn-primary" onClick={openNewModal}>Nova Despesa</button>
+        <button className="btn btn-primary" onClick={openNewModal}>+ Nova Despesa</button>
       </section>
 
       <section className="period-filters">
@@ -276,99 +345,105 @@ function DespesasPage({ apiBase }) {
       </section>
 
       <section className="stats">
-        <div>Total de despesas: <strong>{totals.count}</strong></div>
-        <div>Valor total: <strong>{money(totals.valor)}</strong></div>
-        <div>Total pago: <strong>{money(totals.pago)}</strong></div>
-        <div>Total pendente: <strong>{money(totals.pendente)}</strong></div>
+        <div className="stat"><span>Total de despesas</span><b><AnimatedNumber value={totals.count} /></b></div>
+        <div className="stat"><span>Valor total</span><b><AnimatedNumber value={totals.valor} format={money} /></b></div>
+        <div className="stat stat-accent"><span>Total pago</span><b><AnimatedNumber value={totals.pago} format={money} /></b></div>
+        <div className="stat stat-warn"><span>Total pendente</span><b><AnimatedNumber value={totals.pendente} format={money} /></b></div>
       </section>
 
-      {error && <div style={{ color: "red", padding: "1rem" }}>{error}</div>}
-      {loading && <div style={{ textAlign: "center", padding: "2rem" }}>Carregando...</div>}
+      <section className="table-section">
+        {loading && <SkeletonRows />}
+        {!loading && error && <p className="state-message error">{error}</p>}
+        {!loading && !error && !filteredExpenses.length && (
+          <EmptyState title="Nenhuma despesa encontrada" hint="Ajuste os filtros ou crie uma nova despesa." />
+        )}
+        {!loading && !error && filteredExpenses.length > 0 && (
+          <table className="records-table">
+            <thead>
+              <tr>
+                <SortTh label="Data" field="dataLancamento" type="date" sort={sort} onSort={(k, t) => setSort(s => nextSort(s, k, t))} />
+                <th>Referência</th><th>Requerente</th>
+                <SortTh label="Categoria" field="categoria" type="text" sort={sort} onSort={(k, t) => setSort(s => nextSort(s, k, t))} />
+                <th>Tipo</th>
+                <SortTh label="Valor" field="valor" type="number" sort={sort} onSort={(k, t) => setSort(s => nextSort(s, k, t))} />
+                <th>Status</th><th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredExpenses.map((exp, i) => (
+                <tr key={exp.id} style={{ "--i": Math.min(i, 12) }}>
+                  <td data-label="Data">{formatDate(exp.dataLancamento)}</td>
+                  <td data-label="Referência" className="description-cell">{exp.referencia}</td>
+                  <td data-label="Requerente">{exp.requerente || "-"}</td>
+                  <td data-label="Categoria">{exp.categoria}</td>
+                  <td data-label="Tipo">{exp.tipo}</td>
+                  <td data-label="Valor" className="num">{money(exp.valor)}</td>
+                  <td data-label="Status"><StatusTag status={exp.pago ? "PAID" : "PENDING"} label={exp.pago ? "Pago" : "Pendente"} /></td>
+                  <td className="actions-cell">
+                    <details className="row-menu">
+                      <summary className="btn icon-btn menu-trigger" aria-label={`Mais ações para despesa #${exp.id}`} title="Mais ações">
+                        <MoreIcon />
+                      </summary>
+                      <div className="row-menu-panel">
+                        <button className="row-menu-item" type="button" onClick={() => openEditModal(exp)}>
+                          <EditIcon />
+                          <span>Editar</span>
+                        </button>
+                        <button className="row-menu-item" type="button" onClick={() => togglePago(exp)}>
+                          <CheckIcon />
+                          <span>{exp.pago ? "Marcar pendente" : "Marcar pago"}</span>
+                        </button>
+                        <button className="row-menu-item danger-text" type="button" onClick={() => openDeleteConfirm(exp.id)}>
+                          <DeleteIcon />
+                          <span>Excluir</span>
+                        </button>
+                      </div>
+                    </details>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
 
-      {!loading && (
-        <section className="table-section">
-          {filteredExpenses.length ? (
-            <table className="records-table">
-              <thead>
-                <tr><th>Data</th><th>Referência</th><th>Requerente</th><th>Categoria</th><th>Tipo</th><th>Valor</th><th>Status</th><th>Ações</th></tr>
-              </thead>
-              <tbody>
-                {filteredExpenses.map(exp => (
-                  <tr key={exp.id}>
-                    <td>{formatDate(exp.dataLancamento)}</td>
-                    <td className="description-cell">{exp.referencia}</td>
-                    <td>{exp.requerente || "-"}</td>
-                    <td>{exp.categoria}</td>
-                    <td>{exp.tipo}</td>
-                    <td>{money(exp.valor)}</td>
-                    <td><span className="tag">{exp.pago ? "Pago" : "Pendente"}</span></td>
-                    <td>
-                      <details className="row-menu">
-                        <summary className="btn icon-btn menu-trigger" aria-label={`Mais ações para despesa #${exp.id}`} title="Mais ações">
-                          <MoreIcon />
-                        </summary>
-                        <div className="row-menu-panel">
-                          <button className="row-menu-item" type="button" onClick={() => openEditModal(exp)}>
-                            <EditIcon />
-                            <span>Editar</span>
-                          </button>
-                          <button className="row-menu-item" type="button" onClick={() => togglePago(exp.id)}>
-                            <EditIcon />
-                            <span>{exp.pago ? "Marcar pendente" : "Marcar pago"}</span>
-                          </button>
-                          <button className="row-menu-item danger-text" type="button" onClick={() => openDeleteConfirm(exp.id)}>
-                            <DeleteIcon />
-                            <span>Excluir</span>
-                          </button>
-                        </div>
-                      </details>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="state-message">Nenhuma despesa encontrada.</p>
+      <Modal open={modalOpen} onClose={closeModal}>
+        <form className="editor-form" onSubmit={(e) => { e.preventDefault(); saveExpense(); }}>
+          <h2>{form.id ? "Editar" : "Nova"} Despesa</h2>
+          <input type="text" placeholder="Referência" aria-label="Referência" value={form.referencia} onChange={(e) => setForm({...form, referencia: e.target.value})} required />
+          <input type="text" placeholder="Requerente (opcional)" aria-label="Requerente" value={form.requerente} onChange={(e) => setForm({...form, requerente: e.target.value})} />
+          <div className="grid-2">
+            <select aria-label="Categoria" value={form.categoria} onChange={(e) => setForm({...form, categoria: e.target.value})} required>
+              {expenseCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+            </select>
+            <select aria-label="Tipo" value={form.tipo} onChange={(e) => setForm({...form, tipo: e.target.value})} required>
+              {expenseTypes.map(type => <option key={type} value={type}>{type}</option>)}
+            </select>
+          </div>
+          {form.tipo !== "UNICO" && (
+            <input type="number" min="1" aria-label="Ocorrências" placeholder={form.tipo === "MENSAL" ? "Quantos meses?" : "Quantos anos?"} value={form.occurrences} onChange={(e) => setForm({...form, occurrences: parseInt(e.target.value) || 1})} />
           )}
-        </section>
-      )}
-
-      {modalOpen && (
-        <div className="modal-backdrop" onClick={() => !Object.values(form).some(v => v) || setModalOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <form className="editor-form" onSubmit={(e) => { e.preventDefault(); saveExpense(); }}>
-              <h2>{form.id ? "Editar" : "Nova"} Despesa</h2>
-              <input type="text" placeholder="Referência" value={form.referencia} onChange={(e) => setForm({...form, referencia: e.target.value})} required />
-              <input type="text" placeholder="Requerente (opcional)" value={form.requerente} onChange={(e) => setForm({...form, requerente: e.target.value})} />
-              <select value={form.categoria} onChange={(e) => setForm({...form, categoria: e.target.value})} required>
-                {expenseCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
-              </select>
-              <select value={form.tipo} onChange={(e) => setForm({...form, tipo: e.target.value})} required>
-                {expenseTypes.map(type => <option key={type} value={type}>{type}</option>)}
-              </select>
-              {form.tipo !== "UNICO" && (
-                <input type="number" min="1" placeholder={form.tipo === "MENSAL" ? "Quantos meses?" : "Quantos anos?"} value={form.occurrences} onChange={(e) => setForm({...form, occurrences: parseInt(e.target.value) || 1})} />
-              )}
-              <input type="number" step="0.01" placeholder="Valor" value={form.valor} onChange={(e) => setForm({...form, valor: e.target.value})} required />
-              <input type="date" value={form.dataLancamento} onChange={(e) => setForm({...form, dataLancamento: e.target.value})} required />
-              <label><input type="checkbox" checked={form.pago} onChange={(e) => setForm({...form, pago: e.target.checked})} /> Pago?</label>
-              <button type="submit" className="btn btn-primary">Salvar</button>
-              <button type="button" className="btn" onClick={() => setModalOpen(false)}>Cancelar</button>
-            </form>
+          <div className="grid-2">
+            <input type="number" step="0.01" aria-label="Valor" placeholder="Valor" value={form.valor} onChange={(e) => setForm({...form, valor: e.target.value})} required />
+            <input type="date" aria-label="Data" value={form.dataLancamento} onChange={(e) => setForm({...form, dataLancamento: e.target.value})} required />
           </div>
-        </div>
-      )}
-
-      {confirmOpen && (
-        <div className="modal-backdrop" onClick={() => setConfirmOpen(false)}>
-          <div className="confirm-card" onClick={(e) => e.stopPropagation()}>
-            <p>Tem certeza que deseja excluir esta despesa?</p>
-            <button className="btn btn-primary" onClick={confirmDelete}>Excluir</button>
-            <button className="btn" onClick={() => setConfirmOpen(false)}>Cancelar</button>
+          <label className="checkbox-label"><input type="checkbox" checked={form.pago} onChange={(e) => setForm({...form, pago: e.target.checked})} /> Pago?</label>
+          <div className="form-actions">
+            <button type="button" className="btn" onClick={closeModal} disabled={saving}>Cancelar</button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>{saving && <Spinner />}{saving ? "Salvando..." : "Salvar"}</button>
           </div>
-        </div>
-      )}
-    </>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Excluir despesa?"
+        message="Esta ação não pode ser desfeita."
+        busy={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setConfirmOpen(false)}
+      />
+    </div>
   );
 }
 
@@ -395,6 +470,8 @@ function normalizeForm(row) {
 }
 
 export default function App() {
+  const toast = useToast();
+  useRowMenuDismiss();
   const [activePage, setActivePage] = useState(() =>
     localStorage.getItem("activePage") || "solicitacoes"
   );
@@ -414,13 +491,14 @@ export default function App() {
   const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [sort, setSort] = useState({ key: "serviceDate", type: "date", dir: "desc" });
   const [importLoading, setImportLoading] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const fileInputRef = useRef(null);
 
   async function loadRows() {
     try {
-      setLoading(true);
+      // skeleton only on first load; later reloads keep the table in place
       setError("");
       const response = await fetchWithAuth(API_BASE);
       if (!response.ok) {
@@ -453,9 +531,15 @@ export default function App() {
       if (!response.ok) throw new Error("Falha ao importar arquivo");
       const result = await response.json();
       setImportResult(result);
+      if (result.errors?.length) {
+        toast.error(`Importação concluída com ${result.errors.length} erro(s)`);
+      } else {
+        toast.success(`Importação concluída: ${result.imported} criadas`);
+      }
       await loadRows();
     } catch (err) {
       setImportResult({ imported: 0, skipped: 0, errors: [err.message] });
+      toast.error(err.message);
     } finally {
       setImportLoading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -489,20 +573,6 @@ export default function App() {
       });
   }, []);
 
-  useEffect(() => {
-    function handleClickOutside(event) {
-      const openMenus = document.querySelectorAll('details.row-menu[open]');
-      openMenus.forEach(menu => {
-        if (!menu.contains(event.target)) {
-          menu.open = false;
-        }
-      });
-    }
-
-    document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
-  }, []);
-
   const memberOptions = useMemo(() => {
     const names = rows.flatMap((row) => (row.team || []).map((member) => member.personName?.trim() || ""));
     return [...new Set(names.filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -510,7 +580,7 @@ export default function App() {
 
   const filteredRows = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return [...rows]
+    return sortList(rows, sort)
       .filter((row) => {
         const date = row.serviceDate || "";
         const matchesStart = !startDate || (date && date >= startDate);
@@ -525,18 +595,8 @@ export default function App() {
           || (row.requesterEmail || "").toLowerCase().includes(term);
         const matchesStatus = statusFilter === "ALL" || row.status === statusFilter;
         return matchesText && matchesStatus && matchesStart && matchesEnd && matchesMember;
-      })
-      .sort((a, b) => {
-        const aDate = a.serviceDate || "";
-        const bDate = b.serviceDate || "";
-        if (aDate && bDate) {
-          return bDate.localeCompare(aDate);
-        }
-        if (aDate) return -1;
-        if (bDate) return 1;
-        return Number(b.id || 0) - Number(a.id || 0);
       });
-  }, [rows, search, statusFilter, startDate, endDate, memberFilter]);
+  }, [rows, search, statusFilter, startDate, endDate, memberFilter, sort]);
 
   const memberPaidTotal = useMemo(() => {
     if (memberFilter === "ALL") {
@@ -549,16 +609,16 @@ export default function App() {
       .reduce((memberSum, member) => memberSum + Number(member.amount || 0), 0), 0);
   }, [filteredRows, memberFilter]);
 
-  const token = localStorage.getItem("sessionToken");
-  if (!token) {
-    return <LoginPage onSuccess={() => window.location.reload()} apiBase={API_BASE} />;
-  }
-
   const totals = useMemo(() => ({
     count: filteredRows.length,
     amount: filteredRows.reduce((sum, row) => sum + Number(row.amount || 0), 0),
     tax: filteredRows.reduce((sum, row) => sum + Number(row.tax || 0), 0)
   }), [filteredRows]);
+
+  const token = localStorage.getItem("sessionToken");
+  if (!token) {
+    return <LoginPage onSuccess={() => window.location.reload()} apiBase={API_BASE} />;
+  }
 
   function openNewModal() {
     setForm(emptyForm);
@@ -587,7 +647,6 @@ export default function App() {
       return;
     }
     setConfirmOpen(false);
-    setPendingDeleteId(null);
   }
 
   function updateForm(field, value) {
@@ -653,9 +712,10 @@ export default function App() {
       }
 
       setModalOpen(false);
+      toast.success(isEdit ? `Solicitação #${form.id} atualizada` : "Solicitação criada");
       await loadRows();
     } catch (saveError) {
-      alert(`Falha ao salvar: ${saveError.message}`);
+      toast.error(`Falha ao salvar: ${saveError.message}`);
     } finally {
       setSaving(false);
     }
@@ -670,12 +730,15 @@ export default function App() {
       setDeleting(true);
       const response = await fetchWithAuth(`${API_BASE}/${pendingDeleteId}`, { method: "DELETE" });
       if (!response.ok) {
-        alert("Falha ao excluir.");
+        toast.error("Falha ao excluir.");
         return;
       }
 
-      closeDeleteConfirm();
+      setConfirmOpen(false);
+      toast.success("Solicitação excluída");
       await loadRows();
+    } catch (err) {
+      toast.error(err.message);
     } finally {
       setDeleting(false);
     }
@@ -684,12 +747,19 @@ export default function App() {
   return (
     <main className="app-shell">
       <header className="hero">
-        <button className="btn" style={{ position: "absolute", top: "1rem", right: "1rem" }} onClick={() => {
-          localStorage.removeItem("sessionToken");
-          window.location.reload();
-        }}>Sair ({currentUser})</button>
-        <h1>{activePage === "solicitacoes" ? "Solicitacoes de Transporte" : activePage === "despesas" ? "Despesas" : "Admin"}</h1>
-        <p>{activePage === "solicitacoes" ? "Acompanhe, edite e revise solicitacoes no desktop e no celular." : activePage === "despesas" ? "Gerencie todas as despesas do negócio." : "Gerencie solicitações de acesso"}</p>
+        <div className="hero-top">
+          <div>
+            <h1>{activePage === "solicitacoes" ? "Solicitacoes de Transporte" : activePage === "despesas" ? "Despesas" : "Admin"}</h1>
+            <p>{activePage === "solicitacoes" ? "Acompanhe, edite e revise solicitacoes no desktop e no celular." : activePage === "despesas" ? "Gerencie todas as despesas do negócio." : "Gerencie solicitações de acesso"}</p>
+          </div>
+          <button className="btn btn-sm user-chip" title="Sair" onClick={() => {
+            localStorage.removeItem("sessionToken");
+            window.location.reload();
+          }}>
+            <span>{currentUser || "Sair"}</span>
+            <strong>Sair</strong>
+          </button>
+        </div>
         <nav className="tab-nav">
           <button className={activePage === "solicitacoes" ? "active" : ""} onClick={() => setActivePage("solicitacoes")}>Solicitações</button>
           <button className={activePage === "despesas" ? "active" : ""} onClick={() => setActivePage("despesas")}>Despesas</button>
@@ -698,23 +768,22 @@ export default function App() {
       </header>
 
       {activePage === "solicitacoes" ? (
-        <>
-
-
+        <div className="page-view" key="solicitacoes">
       <section className="toolbar">
         <input
           type="search"
+          aria-label="Buscar"
           placeholder="Buscar por descricao ou requerente"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+        <select aria-label="Status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
           <option value="ALL">Todos os status</option>
           {statusOptions.map((status) => (
             <option key={status} value={status}>{statusLabels[status]}</option>
           ))}
         </select>
-        <button className="btn btn-primary" type="button" onClick={openNewModal}>Nova</button>
+        <button className="btn btn-primary" type="button" onClick={openNewModal}>+ Nova</button>
         {isAdmin && (
           <>
             <input
@@ -725,21 +794,21 @@ export default function App() {
               onChange={(e) => e.target.files?.[0] && handleImportSheet(e.target.files[0])}
             />
             <button className="btn" type="button" onClick={() => fileInputRef.current?.click()} disabled={importLoading}>
-              {importLoading ? "Importando..." : "Importar CSV"}
+              {importLoading && <Spinner />}{importLoading ? "Importando..." : "Importar CSV"}
             </button>
           </>
         )}
       </section>
 
       {importResult && (
-        <div className="state-message" style={{ backgroundColor: importResult.errors?.length ? "#fef2f2" : "#f0fdf4" }}>
+        <div className={`state-message ${importResult.errors?.length ? "error" : "success"}`} style={{ marginBottom: 12 }}>
           <strong>Importação:</strong> {importResult.imported} criadas, {importResult.skipped} puladas
           {importResult.errors?.length > 0 && (
             <details style={{ marginTop: "0.5rem", cursor: "pointer" }}>
               <summary>{importResult.errors.length} erro(s)</summary>
               <ul style={{ marginTop: "0.5rem", paddingLeft: "1.5rem" }}>
                 {importResult.errors.slice(0, 5).map((err, i) => (
-                  <li key={i} style={{ fontSize: "0.9rem", color: "#7f1d1d" }}>{err}</li>
+                  <li key={i} style={{ fontSize: "0.9rem" }}>{err}</li>
                 ))}
               </ul>
             </details>
@@ -768,48 +837,52 @@ export default function App() {
       </section>
 
       <section className="stats">
-        <div className="stat"><span>Itens</span><b>{totals.count}</b></div>
-        <div className="stat"><span>Valor total</span><b>{money(totals.amount)}</b></div>
-        <div className="stat"><span>Imposto total</span><b>{money(totals.tax)}</b></div>
+        <div className="stat"><span>Itens</span><b><AnimatedNumber value={totals.count} /></b></div>
+        <div className="stat stat-accent"><span>Valor total</span><b><AnimatedNumber value={totals.amount} format={money} /></b></div>
+        <div className="stat"><span>Imposto total</span><b><AnimatedNumber value={totals.tax} format={money} /></b></div>
         <div className="stat">
           <span>{memberFilter === "ALL" ? "Pago ao membro" : `Pago a ${memberFilter}`}</span>
-          <b>{memberFilter === "ALL" ? "-" : money(memberPaidTotal)}</b>
+          <b>{memberFilter === "ALL" ? "-" : <AnimatedNumber value={memberPaidTotal} format={money} />}</b>
         </div>
       </section>
 
       <section className="table-section">
-        {loading ? <p className="state-message">Carregando...</p> : null}
+        {loading ? <SkeletonRows /> : null}
         {!loading && error ? <p className="state-message error">{error}</p> : null}
-        {!loading && !error && !filteredRows.length ? <p className="state-message">Nenhum registro encontrado.</p> : null}
+        {!loading && !error && !filteredRows.length ? (
+          <EmptyState title="Nenhum registro encontrado" hint="Ajuste os filtros ou crie uma nova solicitação." />
+        ) : null}
         {!loading && !error && filteredRows.length ? (
           <table className="records-table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Data</th>
+                <SortTh label="ID" field="id" type="number" sort={sort} onSort={(k, t) => setSort((s) => nextSort(s, k, t))} />
+                <SortTh label="Data" field="serviceDate" type="date" sort={sort} onSort={(k, t) => setSort((s) => nextSort(s, k, t))} />
                 <th>Status</th>
                 <th>Descricao</th>
                 <th>Requerente</th>
-                <th>Valor</th>
-                <th>Imposto</th>
+                <SortTh label="Valor" field="amount" type="number" sort={sort} onSort={(k, t) => setSort((s) => nextSort(s, k, t))} />
+                <SortTh label="Imposto" field="tax" type="number" sort={sort} onSort={(k, t) => setSort((s) => nextSort(s, k, t))} />
                 <th>Acoes</th>
               </tr>
             </thead>
             <tbody>
-              {filteredRows.map((row) => (
-                <tr key={row.id}>
-                  <td>#{row.id}</td>
-                  <td>{formatDate(row.serviceDate)}</td>
-                  <td><span className="tag">{statusLabels[row.status] || row.status}</span></td>
-                  <td className="description-cell">{row.description}</td>
-                  <td className="requester-cell">
-                    <strong>{row.requester}</strong>
-                    <span>{row.requesterIdNumber || "-"}</span>
-                    <span>{row.requesterEmail || "-"}</span>
+              {filteredRows.map((row, i) => (
+                <tr key={row.id} style={{ "--i": Math.min(i, 12) }}>
+                  <td data-label="ID">#{row.id}</td>
+                  <td data-label="Data">{formatDate(row.serviceDate)}</td>
+                  <td data-label="Status"><StatusTag status={row.status} label={statusLabels[row.status] || row.status} /></td>
+                  <td data-label="Descrição" className="description-cell">{row.description}</td>
+                  <td data-label="Requerente" className="requester-cell">
+                    <div>
+                      <strong>{row.requester}</strong>
+                      <span>{row.requesterIdNumber || "-"}</span>
+                      <span>{row.requesterEmail || "-"}</span>
+                    </div>
                   </td>
-                  <td>{money(row.amount)}</td>
-                  <td>{money(row.tax)}</td>
-                  <td>
+                  <td data-label="Valor" className="num">{money(row.amount)}</td>
+                  <td data-label="Imposto" className="num">{money(row.tax)}</td>
+                  <td className="actions-cell">
                     <details className="row-menu">
                       <summary className="btn icon-btn menu-trigger" aria-label={`Mais acoes para item #${row.id}`} title="Mais acoes">
                         <MoreIcon />
@@ -833,129 +906,121 @@ export default function App() {
         ) : null}
       </section>
 
-      {modalOpen ? (
-        <div className="modal-backdrop" onClick={closeModal}>
-          <div className="modal-card" onClick={(event) => event.stopPropagation()}>
-            <form className="editor-form" onSubmit={saveRow}>
-              <h2>{form.id ? `Editar #${form.id}` : "Nova Solicitacao"}</h2>
+      <Modal open={modalOpen} onClose={closeModal}>
+        <form className="editor-form" onSubmit={saveRow}>
+          <h2>{form.id ? `Editar #${form.id}` : "Nova Solicitacao"}</h2>
 
-              <label>
-                Status
-                <select value={form.status} onChange={(event) => updateForm("status", event.target.value)} required>
-                  {statusOptions.map((status) => (
-                    <option key={status} value={status}>{statusLabels[status]}</option>
-                  ))}
-                </select>
-              </label>
+          <label>
+            Status
+            <select value={form.status} onChange={(event) => updateForm("status", event.target.value)} required>
+              {statusOptions.map((status) => (
+                <option key={status} value={status}>{statusLabels[status]}</option>
+              ))}
+            </select>
+          </label>
 
-              <label>
-                Descricao
-                <input value={form.description} onChange={(event) => updateForm("description", event.target.value)} maxLength={500} required />
-              </label>
+          <label>
+            Descricao
+            <input value={form.description} onChange={(event) => updateForm("description", event.target.value)} maxLength={500} required />
+          </label>
 
-              <label>
-                Requerente
-                <input value={form.requester} onChange={(event) => updateForm("requester", event.target.value)} required />
-              </label>
+          <label>
+            Requerente
+            <input value={form.requester} onChange={(event) => updateForm("requester", event.target.value)} required />
+          </label>
 
-              <div className="grid-2">
-                <label>
-                  CPF/RG/CNPJ
-                  <input
-                    value={form.requesterIdNumber}
-                    onChange={(event) => updateForm("requesterIdNumber", event.target.value)}
-                    maxLength={64}
-                    required
-                  />
-                </label>
-                <label>
-                  Email
-                  <input
-                    type="email"
-                    value={form.requesterEmail}
-                    onChange={(event) => updateForm("requesterEmail", event.target.value)}
-                    required
-                  />
-                </label>
-              </div>
-
-              <div className="grid-2">
-                <label>
-                  Data do servico
-                  <input type="date" value={form.serviceDate} onChange={(event) => updateForm("serviceDate", event.target.value)} required />
-                </label>
-                <label>
-                  Valor
-                  <input type="number" min="0" step="0.01" value={form.amount} onChange={(event) => updateForm("amount", event.target.value)} required />
-                </label>
-              </div>
-
-              <label>
-                Imposto
-                <input type="number" min="0" step="0.01" value={form.tax} onChange={(event) => updateForm("tax", event.target.value)} required />
-              </label>
-
-              <div className="team-block">
-                <div className="team-header">
-                  <h3>Equipe</h3>
-                  <button className="btn" type="button" onClick={addTeamMember}>Adicionar membro</button>
-                </div>
-                <div className="team-rows">
-                  {form.team.map((member, index) => (
-                    <div className="team-row" key={`${member.id || "new"}-${index}`}>
-                      <input
-                        placeholder="Nome da pessoa"
-                        value={member.personName}
-                        onChange={(event) => updateTeamMember(index, "personName", event.target.value)}
-                        required
-                      />
-                      <select value={member.role} onChange={(event) => updateTeamMember(index, "role", event.target.value)}>
-                        {roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}
-                      </select>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={member.amount}
-                        onChange={(event) => updateTeamMember(index, "amount", event.target.value)}
-                        required
-                      />
-                      <button className="btn" type="button" onClick={() => removeTeamMember(index)}>Remover</button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="form-actions">
-                <button className="btn" type="button" onClick={closeModal}>Cancelar</button>
-                <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? "Salvando..." : "Salvar"}</button>
-              </div>
-            </form>
+          <div className="grid-2">
+            <label>
+              CPF/RG/CNPJ
+              <input
+                value={form.requesterIdNumber}
+                onChange={(event) => updateForm("requesterIdNumber", event.target.value)}
+                maxLength={64}
+                required
+              />
+            </label>
+            <label>
+              Email
+              <input
+                type="email"
+                value={form.requesterEmail}
+                onChange={(event) => updateForm("requesterEmail", event.target.value)}
+                required
+              />
+            </label>
           </div>
-        </div>
-      ) : null}
 
-      {confirmOpen ? (
-        <div className="modal-backdrop" onClick={closeDeleteConfirm}>
-          <div className="modal-card confirm-card" onClick={(event) => event.stopPropagation()}>
-            <div className="confirm-content">
-              <h3>Confirmar exclusao</h3>
-              <p>Deseja excluir o item #{pendingDeleteId}?</p>
-              <div className="form-actions">
-                <button className="btn" type="button" onClick={closeDeleteConfirm}>Cancelar</button>
-                <button className="btn danger" type="button" onClick={confirmDelete} disabled={deleting}>
-                  {deleting ? "Excluindo..." : "OK"}
-                </button>
-              </div>
+          <div className="grid-2">
+            <label>
+              Data do servico
+              <input type="date" value={form.serviceDate} onChange={(event) => updateForm("serviceDate", event.target.value)} required />
+            </label>
+            <label>
+              Valor
+              <input type="number" inputMode="decimal" min="0" step="0.01" value={form.amount} onChange={(event) => updateForm("amount", event.target.value)} required />
+            </label>
+          </div>
+
+          <label>
+            Imposto
+            <input type="number" inputMode="decimal" min="0" step="0.01" value={form.tax} onChange={(event) => updateForm("tax", event.target.value)} required />
+          </label>
+
+          <div className="team-block">
+            <div className="team-header">
+              <h3>Equipe</h3>
+              <button className="btn btn-sm" type="button" onClick={addTeamMember}>+ Adicionar membro</button>
+            </div>
+            <div className="team-rows">
+              {form.team.map((member, index) => (
+                <div className="team-row" key={`${member.id || "new"}-${index}`}>
+                  <input
+                    aria-label="Nome da pessoa"
+                    placeholder="Nome da pessoa"
+                    value={member.personName}
+                    onChange={(event) => updateTeamMember(index, "personName", event.target.value)}
+                    required
+                  />
+                  <select aria-label="Função" value={member.role} onChange={(event) => updateTeamMember(index, "role", event.target.value)}>
+                    {roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}
+                  </select>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    aria-label="Valor do membro"
+                    placeholder="Valor"
+                    min="0"
+                    step="0.01"
+                    value={member.amount}
+                    onChange={(event) => updateTeamMember(index, "amount", event.target.value)}
+                    required
+                  />
+                  <button className="btn danger" type="button" onClick={() => removeTeamMember(index)}>Remover</button>
+                </div>
+              ))}
             </div>
           </div>
+
+          <div className="form-actions">
+            <button className="btn" type="button" onClick={closeModal} disabled={saving}>Cancelar</button>
+            <button className="btn btn-primary" type="submit" disabled={saving}>{saving && <Spinner />}{saving ? "Salvando..." : "Salvar"}</button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Excluir solicitação?"
+        message={`O item #${pendingDeleteId ?? ""} será removido. Esta ação não pode ser desfeita.`}
+        busy={deleting}
+        onConfirm={confirmDelete}
+        onCancel={closeDeleteConfirm}
+      />
         </div>
-      ) : null}
-        </>
       ) : activePage === "despesas" ? (
-        <DespesasPage apiBase={API_BASE} />
+        <DespesasPage key="despesas" apiBase={API_BASE} />
       ) : activePage === "admin" ? (
-        <AdminPage apiBase={API_BASE} />
+        <AdminPage key="admin" apiBase={API_BASE} />
       ) : null}
     </main>
   );
