@@ -1,22 +1,5 @@
 // Display labels for backend enum values. The enum values themselves are what the API stores.
-
-export const statusOptions = [
-  "DONE",
-  "PENDING_PAYMENT",
-  "PENDING_PAYMENT_CLIENT",
-  "PENDING_PAYMENT_HOSPITAL",
-  "PENDING_NF",
-  "PENDING_NF_VET"
-];
-
-export const statusLabels = {
-  DONE: "Concluído",
-  PENDING_PAYMENT: "Pagamento pendente",
-  PENDING_PAYMENT_CLIENT: "Pagamento pendente (cliente)",
-  PENDING_PAYMENT_HOSPITAL: "Pagamento pendente (hospital)",
-  PENDING_NF: "NF pendente",
-  PENDING_NF_VET: "NF pendente (vet)"
-};
+// (Request statuses are not here: they are managed in the app, see lib/statuses.js.)
 
 export const roleOptions = ["DRIVER", "VETERINARIAN", "REQUESTER", "ASSISTANT"];
 

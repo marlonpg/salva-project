@@ -17,9 +17,11 @@ import com.salva.project.backend.repository.TransportRequestRepository;
 public class TransportRequestService {
 
 	private final TransportRequestRepository repository;
+	private final RequestStatusService statusService;
 
-	public TransportRequestService(TransportRequestRepository repository) {
+	public TransportRequestService(TransportRequestRepository repository, RequestStatusService statusService) {
 		this.repository = repository;
+		this.statusService = statusService;
 	}
 
 	@Transactional(readOnly = true)
@@ -60,6 +62,7 @@ public class TransportRequestService {
 	}
 
 	private void applyPayload(TransportRequest entity, TransportRequestPayload payload) {
+		statusService.validateForRequest(payload.status(), entity.getStatus());
 		entity.setStatus(payload.status());
 		entity.setDescription(payload.description());
 		entity.setRequester(payload.requester());
@@ -68,6 +71,7 @@ public class TransportRequestService {
 		entity.setServiceDate(payload.serviceDate());
 		entity.setAmount(payload.amount());
 		entity.setTax(payload.tax());
+		entity.setExtraCost(payload.extraCost());
 		if (payload.createdAt() != null) {
 			entity.setCreatedAt(payload.createdAt());
 		}
@@ -115,6 +119,7 @@ public class TransportRequestService {
 			entity.getUpdatedAt(),
 			entity.getAmount(),
 			entity.getTax(),
+			entity.getExtraCost(),
 			teamPayload
 		);
 	}

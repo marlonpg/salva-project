@@ -405,3 +405,127 @@ databaseChangeLog:
               - column:
                   name: updated_at
                   valueDate: now()
+  - changeSet:
+      id: 010-add-transport-request-extra-cost
+      author: salva
+      comment: Extra costs per request (part of the profit formula). Backfilled from the spreadsheet import.
+      changes:
+        - addColumn:
+            tableName: transport_request
+            columns:
+              - column:
+                  name: extra_cost
+                  type: DECIMAL(15,2)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              UPDATE transport_request r
+              SET extra_cost = (SELECT i.extra_amount FROM transport_request_imported i WHERE i.transport_request_id = r.id)
+              WHERE EXISTS (SELECT 1 FROM transport_request_imported i
+                            WHERE i.transport_request_id = r.id AND i.extra_amount IS NOT NULL)
+  - changeSet:
+      id: 011-create-request-status-table
+      author: salva
+      comment: >
+        Request statuses become records the team manages in the app (they were a Java enum).
+        Seeds the six former enum values with the same codes, plus the two extra values used in
+        the spreadsheet's "CONCLUIDO?" column.
+      changes:
+        - createTable:
+            tableName: request_status
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_request_status
+                    nullable: false
+              - column:
+                  name: code
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_request_status_code
+              - column:
+                  name: label
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: kind
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tone
+                  type: VARCHAR(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sort_order
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: import_aliases
+                  type: VARCHAR(1000)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              INSERT INTO request_status (code, label, kind, tone, sort_order, import_aliases) VALUES
+              ('DONE', 'Concluído', 'DONE', 'ok', 10, 'OK'),
+              ('DONE_NAO_TOMADOR', 'Concluído (não tomador)', 'DONE', 'ok', 20, 'OK - Não tomador'),
+              ('PENDING_PAYMENT', 'Pagamento pendente', 'PAYMENT_PENDING', 'warn', 30, NULL),
+              ('PENDING_PAYMENT_CLIENT', 'Pagamento pendente (cliente)', 'PAYMENT_PENDING', 'warn', 40, NULL),
+              ('PENDING_PAYMENT_HOSPITAL', 'Pagamento pendente (clínica)', 'PAYMENT_PENDING', 'warn', 50, 'Pagamento (clínica)'),
+              ('PENDING_NF', 'NF pendente', 'NF_PENDING', 'warn', 60, NULL),
+              ('PENDING_NF_TUTOR', 'NF pendente (tutor)', 'NF_PENDING', 'warn', 70, 'NF (tutor)'),
+              ('PENDING_NF_VET', 'NF pendente (vet)', 'NF_PENDING', 'warn', 80, NULL)
+        # The CSV import used to mark every row "Concluído". Restore what the spreadsheet said,
+        # by spreadsheet Nº, only where the status was never changed by hand.
+        - sql:
+            sql: >
+              UPDATE transport_request SET status = 'PENDING_PAYMENT_HOSPITAL'
+              WHERE status = 'DONE' AND id IN (SELECT transport_request_id FROM transport_request_imported
+                                               WHERE import_number IN (21))
+        - sql:
+            sql: >
+              UPDATE transport_request SET status = 'DONE_NAO_TOMADOR'
+              WHERE status = 'DONE' AND id IN (SELECT transport_request_id FROM transport_request_imported
+                                               WHERE import_number IN (27, 35, 52, 57, 67))
+        - sql:
+            sql: >
+              UPDATE transport_request SET status = 'PENDING_NF_TUTOR'
+              WHERE status = 'DONE' AND id IN (SELECT transport_request_id FROM transport_request_imported
+                                               WHERE import_number IN (38, 39, 56, 60, 70, 71, 74, 81, 83, 84, 102, 103,
+                                                                       104, 107, 116, 121, 122, 123, 124, 125, 126,
+                                                                       127, 128, 129, 130, 131, 132))
+        - addForeignKeyConstraint:
+            baseTableName: transport_request
+            baseColumnNames: status
+            referencedTableName: request_status
+            referencedColumnNames: code
+            constraintName: fk_transport_request_status

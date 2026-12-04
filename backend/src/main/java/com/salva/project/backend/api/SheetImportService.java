@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
@@ -17,8 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.salva.project.backend.api.dto.SheetImportResultPayload;
+import com.salva.project.backend.domain.RequestStatus;
 import com.salva.project.backend.domain.Role;
-import com.salva.project.backend.domain.Status;
 import com.salva.project.backend.domain.TransportRequest;
 import com.salva.project.backend.domain.TransportRequestImported;
 import com.salva.project.backend.domain.TransportRequestTeam;
@@ -31,13 +32,16 @@ public class SheetImportService {
 	private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy");
 	private final TransportRequestRepository requestRepository;
 	private final TransportRequestImportedRepository importedRepository;
+	private final RequestStatusService statusService;
 
 	public SheetImportService(
 		TransportRequestRepository requestRepository,
-		TransportRequestImportedRepository importedRepository
+		TransportRequestImportedRepository importedRepository,
+		RequestStatusService statusService
 	) {
 		this.requestRepository = requestRepository;
 		this.importedRepository = importedRepository;
+		this.statusService = statusService;
 	}
 
 	@Transactional
@@ -68,6 +72,19 @@ public class SheetImportService {
 					}
 
 					TransportRequest request = createTransportRequest(record);
+					String sheetStatus = record.get("CONCLUIDO?");
+					Optional<RequestStatus> matched = statusService.resolveImportValue(sheetStatus);
+					if (matched.isPresent()) {
+						request.setStatus(matched.get().getCode());
+					} else {
+						RequestStatus fallback = statusService.defaultDoneStatus();
+						request.setStatus(fallback.getCode());
+						if (sheetStatus != null && !sheetStatus.isBlank()) {
+							errors.add("Linha " + record.getRecordNumber() + ": status \"" + sheetStatus.trim()
+								+ "\" não reconhecido, importada como \"" + fallback.getLabel()
+								+ "\". Ligue esse valor a um status na página Status e corrija a linha.");
+						}
+					}
 					TransportRequest savedRequest = requestRepository.save(request);
 
 					TransportRequestImported imported_record = createTransportRequestImported(record, importNumber, savedRequest);
@@ -92,7 +109,6 @@ public class SheetImportService {
 	private TransportRequest createTransportRequest(CSVRecord record) {
 		TransportRequest request = new TransportRequest();
 
-		request.setStatus(parseStatus(record.get("CONCLUIDO?")));
 		request.setDescription(record.get("Descrição"));
 		request.setRequester(record.get(4));
 		request.setRequesterIdNumber("");
@@ -100,6 +116,7 @@ public class SheetImportService {
 		request.setServiceDate(parseDate(record.get(10)));
 		request.setAmount(parseCurrency(record.get("Valor")));
 		request.setTax(parseCurrency(record.get("Imposto")));
+		request.setExtraCost(parseCurrency(record.get("Extra")));
 
 		TransportRequestTeam vetTeam = new TransportRequestTeam();
 		vetTeam.setPersonName(record.get(4));
@@ -133,13 +150,6 @@ public class SheetImportService {
 		imported.setServiceInvoice(nullIfEmpty(record.get("Nota Fiscal Serviço")));
 		imported.setVetInvoice(nullIfEmpty(record.get("Nota Fiscal Vet")));
 		return imported;
-	}
-
-	private Status parseStatus(String status) {
-		if (status == null || status.trim().isEmpty() || "OK".equalsIgnoreCase(status.trim())) {
-			return Status.DONE;
-		}
-		return Status.DONE;
 	}
 
 	private BigDecimal parseCurrency(String value) {

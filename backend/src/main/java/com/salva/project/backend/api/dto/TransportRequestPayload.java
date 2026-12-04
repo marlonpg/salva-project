@@ -5,11 +5,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-import com.salva.project.backend.domain.Status;
-
 public record TransportRequestPayload(
 	Long id,
-	Status status,
+	String status,
 	String description,
 	String requester,
 	String requesterIdNumber,
@@ -19,6 +17,7 @@ public record TransportRequestPayload(
 	Instant updatedAt,
 	BigDecimal amount,
 	BigDecimal tax,
+	BigDecimal extraCost,
 	List<TransportRequestTeamPayload> team
 ) {
 }

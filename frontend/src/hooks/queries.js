@@ -7,7 +7,8 @@ export const keys = {
   session: ["session"],
   requests: ["transport-requests"],
   expenses: ["expenses"],
-  loginRequests: ["login-requests"]
+  loginRequests: ["login-requests"],
+  statuses: ["statuses"]
 };
 
 /* ---------- Session ---------- */
@@ -67,6 +68,57 @@ export function useImportSheet() {
   });
 }
 
+/* ---------- Request statuses (managed in the app) ---------- */
+
+export function useStatuses() {
+  return useQuery({
+    queryKey: keys.statuses,
+    queryFn: () => api("/statuses", { fallbackError: "Falha ao carregar status" }),
+    staleTime: 5 * 60 * 1000
+  });
+}
+
+export function useSaveStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }) => api(id ? `/statuses/${id}` : "/statuses", {
+      method: id ? "PUT" : "POST",
+      body: payload,
+      fallbackError: "Falha ao salvar status"
+    }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.statuses })
+  });
+}
+
+export function useDeleteStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => api(`/statuses/${id}`, { method: "DELETE", fallbackError: "Falha ao excluir status" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.statuses })
+  });
+}
+
+/** Moves statuses instantly in the cache; rolls back if the server rejects it. */
+export function useReorderStatuses() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids) => api("/statuses/order", { method: "PUT", body: ids, fallbackError: "Falha ao reordenar" }),
+    onMutate: async (ids) => {
+      await queryClient.cancelQueries({ queryKey: keys.statuses });
+      const previous = queryClient.getQueryData(keys.statuses);
+      if (previous) {
+        const byId = new Map(previous.map((s) => [s.id, s]));
+        queryClient.setQueryData(keys.statuses, ids.map((id) => byId.get(id)).filter(Boolean));
+      }
+      return { previous };
+    },
+    onError: (_error, _ids, context) => {
+      if (context?.previous) queryClient.setQueryData(keys.statuses, context.previous);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.statuses })
+  });
+}
+
 /* ---------- Expenses ---------- */
 
 export function useExpenses() {
@@ -121,8 +173,9 @@ export function useToggleExpensePaid() {
 
 /* ---------- Admin: access requests ---------- */
 
-export function useLoginRequests() {
+export function useLoginRequests({ enabled = true } = {}) {
   return useQuery({
+    enabled,
     queryKey: keys.loginRequests,
     queryFn: () => api("/admin/login-requests/history", { fallbackError: "Falha ao carregar solicitações de acesso" })
   });

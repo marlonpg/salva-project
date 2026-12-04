@@ -9,8 +9,6 @@ import java.util.List;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -27,9 +25,9 @@ public class TransportRequest {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	@Enumerated(EnumType.STRING)
+	/** Code of a {@link RequestStatus}. */
 	@Column(nullable = false, length = 64)
-	private Status status;
+	private String status;
 
 	@Column(nullable = false, length = 500)
 	private String description;
@@ -58,6 +56,9 @@ public class TransportRequest {
 	@Column(nullable = false, precision = 15, scale = 2)
 	private BigDecimal tax;
 
+	@Column(name = "extra_cost", nullable = false, precision = 15, scale = 2)
+	private BigDecimal extraCost = BigDecimal.ZERO;
+
 	@OneToMany(mappedBy = "transportRequest", cascade = CascadeType.ALL, orphanRemoval = true)
 	private List<TransportRequestTeam> team = new ArrayList<>();
 
@@ -83,11 +84,11 @@ public class TransportRequest {
 		this.id = id;
 	}
 
-	public Status getStatus() {
+	public String getStatus() {
 		return status;
 	}
 
-	public void setStatus(Status status) {
+	public void setStatus(String status) {
 		this.status = status;
 	}
 
@@ -161,6 +162,14 @@ public class TransportRequest {
 
 	public void setTax(BigDecimal tax) {
 		this.tax = tax;
+	}
+
+	public BigDecimal getExtraCost() {
+		return extraCost;
+	}
+
+	public void setExtraCost(BigDecimal extraCost) {
+		this.extraCost = extraCost != null ? extraCost : BigDecimal.ZERO;
 	}
 
 	public List<TransportRequestTeam> getTeam() {

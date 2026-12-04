@@ -3,9 +3,11 @@ import AppShell from "./components/AppShell";
 import { useSession } from "./hooks/queries";
 import { session } from "./lib/api";
 import AdminPage from "./pages/AdminPage";
+import DashboardPage from "./pages/DashboardPage";
 import DespesasPage from "./pages/DespesasPage";
 import LoginPage from "./pages/LoginPage";
 import SolicitacoesPage from "./pages/SolicitacoesPage";
+import StatusesPage from "./pages/StatusesPage";
 import { SkeletonRows } from "./ui";
 
 /** Admin-only routes: wait for the session, then send non-admins back to the main page. */
@@ -24,10 +26,12 @@ export default function App() {
   return (
     <Routes>
       <Route element={<AppShell />}>
+        <Route path="/painel" element={<DashboardPage />} />
         <Route path="/solicitacoes" element={<SolicitacoesPage />} />
         <Route path="/despesas" element={<DespesasPage />} />
+        <Route path="/status" element={<StatusesPage />} />
         <Route path="/admin" element={<RequireAdmin><AdminPage /></RequireAdmin>} />
-        <Route path="*" element={<Navigate to="/solicitacoes" replace />} />
+        <Route path="*" element={<Navigate to="/painel" replace />} />
       </Route>
     </Routes>
   );

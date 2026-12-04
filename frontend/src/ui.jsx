@@ -195,8 +195,8 @@ const statusTone = {
   REJECTED: "bad"
 };
 
-export function StatusTag({ status, label }) {
-  const tone = statusTone[status] || (String(status).startsWith("PENDING") ? "warn" : "neutral");
+export function StatusTag({ status, label, tone: toneOverride }) {
+  const tone = toneOverride || statusTone[status] || (String(status).startsWith("PENDING") ? "warn" : "neutral");
   return <span className={`tag tag-${tone}`}>{label || status}</span>;
 }
 

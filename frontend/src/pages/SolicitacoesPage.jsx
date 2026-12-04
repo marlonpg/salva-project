@@ -6,7 +6,9 @@ import {
 } from "../hooks/queries";
 import { useClearFilters, useUrlSort, useUrlState } from "../hooks/useUrlState";
 import { dateSortKey, formatDate, money, sortList } from "../lib/format";
-import { roleLabels, roleOptions, statusLabels, statusOptions } from "../lib/labels";
+import { requestResult } from "../lib/finance";
+import { roleLabels, roleOptions } from "../lib/labels";
+import { kindFilter, kindFilterLabels, kindOptions, useStatusCatalog } from "../lib/statuses";
 import {
   AnimatedNumber, ConfirmDialog, EmptyState, Modal, SkeletonRows, Spinner, StatusTag, useToast
 } from "../ui";
@@ -15,7 +17,7 @@ const emptyMember = () => ({ id: null, personName: "", role: "DRIVER", amount: "
 
 const emptyForm = {
   id: "",
-  status: "DONE",
+  status: "",
   description: "",
   requester: "",
   requesterIdNumber: "",
@@ -23,13 +25,14 @@ const emptyForm = {
   serviceDate: "",
   amount: "",
   tax: "",
+  extraCost: "",
   team: [emptyMember()]
 };
 
 function normalizeForm(row) {
   return {
     id: row?.id ?? "",
-    status: row?.status ?? "DONE",
+    status: row?.status ?? "",
     description: row?.description ?? "",
     requester: row?.requester ?? "",
     requesterIdNumber: row?.requesterIdNumber ?? "",
@@ -37,6 +40,7 @@ function normalizeForm(row) {
     serviceDate: row?.serviceDate ?? "",
     amount: row?.amount ?? "",
     tax: row?.tax ?? "",
+    extraCost: row?.extraCost ?? "",
     team: row?.team?.length
       ? row.team.map((member) => ({
           id: member.id ?? null,
@@ -58,6 +62,7 @@ function toPayload(form) {
     serviceDate: form.serviceDate,
     amount: Number(form.amount),
     tax: Number(form.tax),
+    extraCost: Number(form.extraCost || 0),
     team: form.team
       .filter((member) => member.personName.trim())
       .map((member) => ({
@@ -69,7 +74,7 @@ function toPayload(form) {
   };
 }
 
-const sortTypes = { serviceDate: "date", amount: "number", tax: "number" };
+const sortTypes = { serviceDate: "date", amount: "number", tax: "number", result: "number" };
 const defaultSort = { key: "serviceDate", type: "date", dir: "desc" };
 
 export default function SolicitacoesPage() {
@@ -78,7 +83,12 @@ export default function SolicitacoesPage() {
   const isAdmin = Boolean(user?.admin);
 
   const requestsQuery = useTransportRequests();
-  const rows = requestsQuery.data ?? [];
+  const statuses = useStatusCatalog();
+  const { matches: statusMatches } = statuses;
+  const rows = useMemo(
+    () => (requestsQuery.data ?? []).map((row) => ({ ...row, result: requestResult(row) })),
+    [requestsQuery.data]
+  );
   const saveMutation = useSaveTransportRequest();
   const deleteMutation = useDeleteTransportRequest();
   const importMutation = useImportSheet();
@@ -126,10 +136,10 @@ export default function SolicitacoesPage() {
         || (row.requester || "").toLowerCase().includes(term)
         || (row.requesterIdNumber || "").toLowerCase().includes(term)
         || (row.requesterEmail || "").toLowerCase().includes(term);
-      const matchesStatus = statusFilter === "ALL" || row.status === statusFilter;
+      const matchesStatus = statusMatches(row.status, statusFilter);
       return matchesText && matchesStatus && matchesStart && matchesEnd && matchesMember;
     });
-  }, [rows, search, statusFilter, startDate, endDate, memberFilter, sort]);
+  }, [rows, search, statusFilter, startDate, endDate, memberFilter, sort, statusMatches]);
 
   const memberPaidTotal = useMemo(() => {
     if (memberFilter === "ALL") return 0;
@@ -142,15 +152,22 @@ export default function SolicitacoesPage() {
   const totals = useMemo(() => ({
     count: filteredRows.length,
     amount: filteredRows.reduce((sum, row) => sum + Number(row.amount || 0), 0),
-    tax: filteredRows.reduce((sum, row) => sum + Number(row.tax || 0), 0)
+    tax: filteredRows.reduce((sum, row) => sum + Number(row.tax || 0), 0),
+    result: filteredRows.reduce((sum, row) => sum + row.result, 0)
   }), [filteredRows]);
 
   /* ---------- form ---------- */
 
+  const formResult = requestResult(form);
+
+  // The first active status (in the order set on the Status page) is the default for new requests.
   function openNewModal() {
-    setForm(emptyForm);
+    setForm({ ...emptyForm, status: statuses.active[0]?.code ?? "" });
     setModalOpen(true);
   }
+
+  // Active statuses, plus the request's current one if it was deactivated since.
+  const formStatusOptions = statuses.list.filter((s) => s.active || s.code === form.status);
 
   function openEditModal(row) {
     setForm(normalizeForm(row));
@@ -230,9 +247,18 @@ export default function SolicitacoesPage() {
         />
         <select aria-label="Status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
           <option value="ALL">Todos os status</option>
-          {statusOptions.map((status) => (
-            <option key={status} value={status}>{statusLabels[status]}</option>
-          ))}
+          <optgroup label="Por tipo">
+            {kindOptions.map((kind) => (
+              <option key={kind} value={kindFilter(kind)}>{kindFilterLabels[kind]}</option>
+            ))}
+          </optgroup>
+          <optgroup label="Status">
+            {statuses.list.map((status) => (
+              <option key={status.code} value={status.code}>
+                {status.label}{status.active ? "" : " (desativado)"}
+              </option>
+            ))}
+          </optgroup>
         </select>
         <button className="btn btn-primary" type="button" onClick={openNewModal}>+ Nova</button>
         {isAdmin && (
@@ -294,8 +320,9 @@ export default function SolicitacoesPage() {
 
       <section className="stats">
         <div className="stat"><span>Itens</span><b><AnimatedNumber value={totals.count} /></b></div>
-        <div className="stat stat-accent"><span>Valor total</span><b><AnimatedNumber value={totals.amount} format={money} /></b></div>
+        <div className="stat"><span>Valor total</span><b><AnimatedNumber value={totals.amount} format={money} /></b></div>
         <div className="stat"><span>Imposto total</span><b><AnimatedNumber value={totals.tax} format={money} /></b></div>
+        <div className="stat stat-accent"><span>Resultado</span><b><AnimatedNumber value={totals.result} format={money} /></b></div>
         <div className="stat">
           <span>{memberFilter === "ALL" ? "Pago ao membro" : `Pago a ${memberFilter}`}</span>
           <b>{memberFilter === "ALL" ? "-" : <AnimatedNumber value={memberPaidTotal} format={money} />}</b>
@@ -326,6 +353,7 @@ export default function SolicitacoesPage() {
                 <th>Requerente</th>
                 <SortTh label="Valor" field="amount" type="number" sort={sort} setSort={setSort} />
                 <SortTh label="Imposto" field="tax" type="number" sort={sort} setSort={setSort} />
+                <SortTh label="Resultado" field="result" type="number" sort={sort} setSort={setSort} />
                 <th>Ações</th>
               </tr>
             </thead>
@@ -334,7 +362,7 @@ export default function SolicitacoesPage() {
                 <tr key={row.id} style={{ "--i": Math.min(i, 12) }}>
                   <td data-label="Nº" className="row-num">{rowNumbers.get(row.id)}</td>
                   <td data-label="Data">{formatDate(row.serviceDate)}</td>
-                  <td data-label="Status"><StatusTag status={row.status} label={statusLabels[row.status] || row.status} /></td>
+                  <td data-label="Status"><StatusTag status={row.status} label={statuses.label(row.status)} tone={statuses.tone(row.status)} /></td>
                   <td data-label="Descrição" className="description-cell">{row.description}</td>
                   <td data-label="Requerente" className="requester-cell">
                     <div>
@@ -345,6 +373,9 @@ export default function SolicitacoesPage() {
                   </td>
                   <td data-label="Valor" className="num">{money(row.amount)}</td>
                   <td data-label="Imposto" className="num">{money(row.tax)}</td>
+                  <td data-label="Resultado" className={`num result-cell${row.result < 0 ? " negative" : ""}`} title="Valor − imposto − equipe − custos extras">
+                    {money(row.result)}
+                  </td>
                   <td className="actions-cell">
                     <details className="row-menu">
                       <summary className="btn icon-btn menu-trigger" aria-label={`Mais ações para solicitação ${rowNumbers.get(row.id)}`} title="Mais ações">
@@ -376,8 +407,11 @@ export default function SolicitacoesPage() {
           <label>
             Status
             <select value={form.status} onChange={(event) => updateForm("status", event.target.value)} required>
-              {statusOptions.map((status) => (
-                <option key={status} value={status}>{statusLabels[status]}</option>
+              {!form.status && <option value="" disabled>Escolha um status</option>}
+              {formStatusOptions.map((status) => (
+                <option key={status.code} value={status.code}>
+                  {status.label}{status.active ? "" : " (desativado)"}
+                </option>
               ))}
             </select>
           </label>
@@ -424,10 +458,16 @@ export default function SolicitacoesPage() {
             </label>
           </div>
 
-          <label>
-            Imposto
-            <input type="number" inputMode="decimal" min="0" step="0.01" value={form.tax} onChange={(event) => updateForm("tax", event.target.value)} required />
-          </label>
+          <div className="grid-2">
+            <label>
+              Imposto
+              <input type="number" inputMode="decimal" min="0" step="0.01" value={form.tax} onChange={(event) => updateForm("tax", event.target.value)} required />
+            </label>
+            <label>
+              Custos extras
+              <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0,00" value={form.extraCost} onChange={(event) => updateForm("extraCost", event.target.value)} />
+            </label>
+          </div>
 
           <div className="team-block">
             <div className="team-header">
@@ -465,6 +505,9 @@ export default function SolicitacoesPage() {
           </div>
 
           <div className="form-actions">
+            <span className={`form-result${formResult < 0 ? " negative" : ""}`} aria-live="polite">
+              Resultado <b>{money(formResult)}</b>
+            </span>
             <button className="btn" type="button" onClick={closeModal} disabled={saveMutation.isPending}>Cancelar</button>
             <button className="btn btn-primary" type="submit" disabled={saveMutation.isPending}>
               {saveMutation.isPending && <Spinner />}{saveMutation.isPending ? "Salvando..." : "Salvar"}
