@@ -573,6 +573,15 @@ export default function App() {
       });
   }, []);
 
+  // Stable sequence number per record: oldest service date = 1 ... newest = N.
+  // Computed over ALL rows, so it doesn't change with sorting or filters.
+  const rowNumbers = useMemo(() => {
+    const chronological = [...rows].sort((a, b) =>
+      dateSortKey(a.serviceDate).localeCompare(dateSortKey(b.serviceDate))
+      || Number(a.id || 0) - Number(b.id || 0));
+    return new Map(chronological.map((row, index) => [row.id, index + 1]));
+  }, [rows]);
+
   const memberOptions = useMemo(() => {
     const names = rows.flatMap((row) => (row.team || []).map((member) => member.personName?.trim() || ""));
     return [...new Set(names.filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -712,7 +721,7 @@ export default function App() {
       }
 
       setModalOpen(false);
-      toast.success(isEdit ? `Solicitação #${form.id} atualizada` : "Solicitação criada");
+      toast.success(isEdit ? `Solicitação atualizada` : "Solicitação criada");
       await loadRows();
     } catch (saveError) {
       toast.error(`Falha ao salvar: ${saveError.message}`);
@@ -856,7 +865,7 @@ export default function App() {
           <table className="records-table">
             <thead>
               <tr>
-                <SortTh label="ID" field="id" type="number" sort={sort} onSort={(k, t) => setSort((s) => nextSort(s, k, t))} />
+                <th title="Ordem cronológica: 1 = mais antiga">Nº</th>
                 <SortTh label="Data" field="serviceDate" type="date" sort={sort} onSort={(k, t) => setSort((s) => nextSort(s, k, t))} />
                 <th>Status</th>
                 <th>Descricao</th>
@@ -869,7 +878,7 @@ export default function App() {
             <tbody>
               {filteredRows.map((row, i) => (
                 <tr key={row.id} style={{ "--i": Math.min(i, 12) }}>
-                  <td data-label="ID">#{row.id}</td>
+                  <td data-label="Nº" className="row-num">{rowNumbers.get(row.id)}</td>
                   <td data-label="Data">{formatDate(row.serviceDate)}</td>
                   <td data-label="Status"><StatusTag status={row.status} label={statusLabels[row.status] || row.status} /></td>
                   <td data-label="Descrição" className="description-cell">{row.description}</td>
@@ -884,7 +893,7 @@ export default function App() {
                   <td data-label="Imposto" className="num">{money(row.tax)}</td>
                   <td className="actions-cell">
                     <details className="row-menu">
-                      <summary className="btn icon-btn menu-trigger" aria-label={`Mais acoes para item #${row.id}`} title="Mais acoes">
+                      <summary className="btn icon-btn menu-trigger" aria-label={`Mais acoes para solicitação ${rowNumbers.get(row.id)}`} title="Mais acoes">
                         <MoreIcon />
                       </summary>
                       <div className="row-menu-panel">
@@ -908,7 +917,7 @@ export default function App() {
 
       <Modal open={modalOpen} onClose={closeModal}>
         <form className="editor-form" onSubmit={saveRow}>
-          <h2>{form.id ? `Editar #${form.id}` : "Nova Solicitacao"}</h2>
+          <h2>{form.id ? "Editar Solicitação" : "Nova Solicitacao"}</h2>
 
           <label>
             Status
@@ -1011,7 +1020,7 @@ export default function App() {
       <ConfirmDialog
         open={confirmOpen}
         title="Excluir solicitação?"
-        message={`O item #${pendingDeleteId ?? ""} será removido. Esta ação não pode ser desfeita.`}
+        message={`Esta solicitação será removida. Esta ação não pode ser desfeita.`}
         busy={deleting}
         onConfirm={confirmDelete}
         onCancel={closeDeleteConfirm}

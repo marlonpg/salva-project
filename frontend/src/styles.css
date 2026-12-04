@@ -1165,3 +1165,9 @@ label.checkbox-label {
     transition-duration: 0.01ms !important;
   }
 }
+
+.row-num {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  width: 1%;
+}
