@@ -138,3 +138,20 @@ function useLoginRequestAction(action, fallbackError) {
 
 export const useApproveLoginRequest = () => useLoginRequestAction("approve", "Falha ao aprovar");
 export const useRejectLoginRequest = () => useLoginRequestAction("reject", "Falha ao rejeitar");
+
+/* ---------- Admin: backups ---------- */
+
+export function useBackups() {
+  return useQuery({
+    queryKey: ["backups"],
+    queryFn: () => api("/admin/backups", { fallbackError: "Falha ao carregar backups" })
+  });
+}
+
+export function useCreateBackup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api("/admin/backups", { method: "POST", fallbackError: "Falha ao criar backup" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["backups"] })
+  });
+}

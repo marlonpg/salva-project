@@ -13,6 +13,8 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - h2-data:/data
+      # nightly + on-demand database backups land here on the host
+      - ./backups:/backups
 
   frontend:
     build:

@@ -133,3 +133,33 @@ If the phone still cannot open the app, the usual causes are:
 - Windows firewall blocking `5443`
 - phone and PC are on different networks or guest isolation is enabled
 - the mkcert root CA was installed but not fully trusted on the phone
+
+## Backups
+
+The backend backs up the H2 database automatically:
+
+- every night at 03:00 (America/Sao_Paulo), and
+- at startup, whenever the newest backup is older than 20 hours (covers the PC being off at night).
+
+Backups are written to `./backups/` on the host (gitignored: they contain client personal data). The newest 14 are kept. Admins can also see the backup history and click **Fazer backup agora** on the Admin page.
+
+For an off-site copy, sync the `backups/` folder with Google Drive or OneDrive.
+
+Settings (env vars on the backend service): `BACKUP_KEEP` (default 14), `BACKUP_CRON` (default `0 0 3 * * *`).
+
+### Restore a backup
+
+Each backup is a zip containing `backend-db.mv.db`. To restore one (PowerShell, from the project root):
+
+```powershell
+# 1. stop the backend so the database file is not in use
+docker compose stop backend
+
+# 2. keep a copy of the current database, then unzip the backup over it
+docker run --rm -v salva-project_h2-data:/data -v "${PWD}/backups:/backups" alpine sh -c "cp /data/backend-db.mv.db /data/backend-db.mv.db.before-restore && unzip -o /backups/salva-backup-YYYY-MM-DD_HH-mm-ss.zip -d /data"
+
+# 3. start the backend again
+docker compose start backend
+```
+
+Replace the file name with the backup you want. If the restore looks wrong, repeat step 2 copying `backend-db.mv.db.before-restore` back to `backend-db.mv.db`.

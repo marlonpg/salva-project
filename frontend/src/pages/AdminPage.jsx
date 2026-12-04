@@ -1,4 +1,5 @@
 import { useState } from "react";
+import BackupsPanel from "../components/BackupsPanel";
 import { useApproveLoginRequest, useLoginRequests, useRejectLoginRequest } from "../hooks/queries";
 import { formatDate } from "../lib/format";
 import { loginStatusLabels } from "../lib/labels";
@@ -113,6 +114,8 @@ export default function AdminPage() {
         onConfirm={confirmReject}
         onCancel={() => !rejectMutation.isPending && setRejectId(null)}
       />
+
+      <BackupsPanel />
     </>
   );
 }

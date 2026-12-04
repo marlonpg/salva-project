@@ -22,11 +22,24 @@ public class AdminController {
 	private final AuthService authService;
 	private final LoginRequestRepository loginRequestRepo;
 	private final AccessCodeRepository accessCodeRepo;
+	private final BackupService backupService;
 
-	public AdminController(AuthService authService, LoginRequestRepository loginRequestRepo, AccessCodeRepository accessCodeRepo) {
+	public AdminController(AuthService authService, LoginRequestRepository loginRequestRepo,
+			AccessCodeRepository accessCodeRepo, BackupService backupService) {
 		this.authService = authService;
 		this.loginRequestRepo = loginRequestRepo;
 		this.accessCodeRepo = accessCodeRepo;
+		this.backupService = backupService;
+	}
+
+	@GetMapping("/backups")
+	public List<BackupService.BackupFile> listBackups() {
+		return backupService.list();
+	}
+
+	@PostMapping("/backups")
+	public BackupService.BackupFile createBackup() {
+		return backupService.createBackup();
 	}
 
 	@GetMapping("/login-requests")

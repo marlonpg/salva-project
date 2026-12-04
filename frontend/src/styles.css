@@ -1193,3 +1193,29 @@ label.checkbox-label {
   flex-wrap: wrap;
   margin: 12px;
 }
+
+/* ============ Backups ============ */
+.backups-panel {
+  margin-top: 32px;
+}
+
+.backup-status {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+}
+
+.backup-status.ok { color: var(--ok); }
+.backup-status.stale { color: var(--warn); }
+
+.backup-hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 10px 2px 0;
+}
+
+.backup-hint code {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 6px;
+}

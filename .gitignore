@@ -7,3 +7,6 @@ backend/src/main/resources/application-local.properties
 .env.local
 *.pem
 *.key
+
+# Database backups contain client personal data - never commit
+backups/
