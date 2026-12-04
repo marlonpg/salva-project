@@ -44,13 +44,7 @@ public class AuthController {
 	public ResponseEntity<ValidateResponse> validate(@RequestHeader("Authorization") String authHeader) {
 		String token = extractTokenFromHeader(authHeader);
 		String email = authService.validateSession(token);
-		return ResponseEntity.ok(new ValidateResponse(true, email));
-	}
-
-	@PostMapping("/bootstrap")
-	public ResponseEntity<String> bootstrap() {
-		String code = authService.generateBootstrapCode();
-		return ResponseEntity.ok(code);
+		return ResponseEntity.ok(new ValidateResponse(true, email, authService.isAdmin(email)));
 	}
 
 	private String extractTokenFromHeader(String authHeader) {
@@ -60,6 +54,6 @@ public class AuthController {
 		return authHeader.substring(7);
 	}
 
-	public record ValidateResponse(boolean valid, String email) {
+	public record ValidateResponse(boolean valid, String email, boolean admin) {
 	}
 }

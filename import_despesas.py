@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import csv
+import os
 import requests
 import re
 import sys
@@ -11,6 +12,14 @@ if sys.stdout.encoding != 'utf-8':
 
 API_BASE = "http://localhost:8080/api/expenses"
 CSV_PATH = "sheets-docs/despesas.csv"
+
+# The API requires a session token: log in to the app, then in the browser console run
+#   localStorage.getItem("sessionToken")
+# and export it as SALVA_TOKEN before running this script.
+TOKEN = os.environ.get("SALVA_TOKEN")
+if not TOKEN:
+    sys.exit("Set SALVA_TOKEN to a valid session token (see comment above).")
+HEADERS = {"Authorization": f"Bearer {TOKEN}"}
 
 # Category mapping from CSV to ExpenseCategory enum
 CATEGORY_MAP = {
@@ -115,7 +124,7 @@ def import_despesas():
                         "dataLancamento": data_lancamento
                     }
 
-                    response = requests.post(API_BASE, json=payload)
+                    response = requests.post(API_BASE, json=payload, headers=HEADERS)
 
                     if response.status_code in [200, 201]:
                         created += 1

@@ -15,8 +15,6 @@ const API_BASE = queryApiBase
   || localStorage.getItem("apiBaseOverride")
   || `${window.location.origin}/api/transport-requests`;
 
-const SESSION_TOKEN = localStorage.getItem("sessionToken");
-const AUTHENTICATED = !!SESSION_TOKEN;
 
 async function fetchWithAuth(url, options = {}) {
   const token = localStorage.getItem("sessionToken");
@@ -469,7 +467,15 @@ function normalizeForm(row) {
   };
 }
 
+/** Shows the login screen until there is a session; the main app (and its API calls) mount only after. */
 export default function App() {
+  if (!localStorage.getItem("sessionToken")) {
+    return <LoginPage onSuccess={() => window.location.reload()} apiBase={API_BASE} />;
+  }
+  return <MainApp />;
+}
+
+function MainApp() {
   const toast = useToast();
   useRowMenuDismiss();
   const [activePage, setActivePage] = useState(() =>
@@ -565,7 +571,7 @@ export default function App() {
       .then(r => r.json())
       .then(data => {
         setCurrentUser(data.email);
-        setIsAdmin(["gambadeveloper@gmail.com"].includes(data.email.toLowerCase()));
+        setIsAdmin(Boolean(data.admin));
       })
       .catch(() => {
         localStorage.removeItem("sessionToken");
@@ -623,11 +629,6 @@ export default function App() {
     amount: filteredRows.reduce((sum, row) => sum + Number(row.amount || 0), 0),
     tax: filteredRows.reduce((sum, row) => sum + Number(row.tax || 0), 0)
   }), [filteredRows]);
-
-  const token = localStorage.getItem("sessionToken");
-  if (!token) {
-    return <LoginPage onSuccess={() => window.location.reload()} apiBase={API_BASE} />;
-  }
 
   function openNewModal() {
     setForm(emptyForm);
@@ -761,7 +762,9 @@ export default function App() {
             <h1>{activePage === "solicitacoes" ? "Solicitacoes de Transporte" : activePage === "despesas" ? "Despesas" : "Admin"}</h1>
             <p>{activePage === "solicitacoes" ? "Acompanhe, edite e revise solicitacoes no desktop e no celular." : activePage === "despesas" ? "Gerencie todas as despesas do negócio." : "Gerencie solicitações de acesso"}</p>
           </div>
-          <button className="btn btn-sm user-chip" title="Sair" onClick={() => {
+          <button className="btn btn-sm user-chip" title="Sair" onClick={async () => {
+            // end the session server-side too, not just in this browser
+            await fetchWithAuth(`${API_BASE.replace("/transport-requests", "")}/auth/logout`, { method: "POST" }).catch(() => {});
             localStorage.removeItem("sessionToken");
             window.location.reload();
           }}>

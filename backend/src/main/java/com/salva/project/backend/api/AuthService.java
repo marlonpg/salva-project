@@ -1,8 +1,15 @@
 package com.salva.project.backend.api;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Random;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -33,6 +40,13 @@ public class AuthService {
 
 	@Value("${app.admin.emails:}")
 	private String adminEmailsConfig;
+
+	private static final SecureRandom RANDOM = new SecureRandom();
+	private static final int MAX_FAILED_ATTEMPTS = 5;
+	private static final Duration LOCKOUT_WINDOW = Duration.ofMinutes(15);
+
+	/** Failed verification timestamps per email; guards the 6-digit code against brute force. */
+	private final Map<String, Deque<Instant>> failedAttempts = new ConcurrentHashMap<>();
 
 	public AuthService(
 		LoginRequestRepository loginRequestRepo,
@@ -140,23 +154,23 @@ public class AuthService {
 		String email = payload.email().trim().toLowerCase();
 		String code = payload.code().trim();
 
-		AccessCode accessCode = accessCodeRepo.findByCode(code)
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid code"));
+		assertNotLockedOut(email);
 
-		if (accessCode.getExpiresAt().isBefore(Instant.now())) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Code has expired");
+		// Only the latest code issued to THIS email is accepted; every failure path looks the same.
+		AccessCode accessCode = loginRequestRepo.findByEmail(email)
+			.flatMap(request -> accessCodeRepo.findLatestByLoginRequestId(request.getId()))
+			.filter(candidate -> candidate.getUsedAt() == null)
+			.filter(candidate -> candidate.getExpiresAt().isAfter(Instant.now()))
+			.filter(candidate -> MessageDigest.isEqual(
+				candidate.getCode().getBytes(StandardCharsets.UTF_8),
+				code.getBytes(StandardCharsets.UTF_8)))
+			.orElse(null);
+
+		if (accessCode == null) {
+			recordFailedAttempt(email);
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired code");
 		}
-
-		if (accessCode.getUsedAt() != null) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Code has already been used");
-		}
-
-		LoginRequest loginRequest = loginRequestRepo.findById(accessCode.getLoginRequestId())
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Login request not found"));
-
-		if (!loginRequest.getEmail().equals(email)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email does not match");
-		}
+		failedAttempts.remove(email);
 
 		Instant expiresAt = Instant.now().plus(30, ChronoUnit.DAYS);
 		String jwtToken = jwtProvider.generateToken(email, expiresAt);
@@ -194,29 +208,36 @@ public class AuthService {
 		sessionTokenRepo.findByJwtToken(jwtToken).ifPresent(sessionTokenRepo::delete);
 	}
 
-	@Transactional
-	public String generateBootstrapCode() {
-		String adminEmail = "gambadeveloper@gmail.com";
-		LoginRequest request = loginRequestRepo.findByEmail(adminEmail)
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Admin user not found"));
+	private void assertNotLockedOut(String email) {
+		Deque<Instant> attempts = failedAttempts.get(email);
+		if (attempts == null) {
+			return;
+		}
+		synchronized (attempts) {
+			Instant windowStart = Instant.now().minus(LOCKOUT_WINDOW);
+			while (!attempts.isEmpty() && attempts.peekFirst().isBefore(windowStart)) {
+				attempts.pollFirst();
+			}
+			if (attempts.size() >= MAX_FAILED_ATTEMPTS) {
+				throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+					"Too many attempts. Try again in a few minutes.");
+			}
+		}
+	}
 
-		String code = generateAccessCode();
-		Instant expiresAt = Instant.now().plus(5, ChronoUnit.MINUTES);
-
-		AccessCode accessCode = new AccessCode(request.getId(), code, expiresAt);
-		accessCodeRepo.save(accessCode);
-
-		emailService.sendAccessCode(request.getEmail(), code);
-		return code;
+	private void recordFailedAttempt(String email) {
+		Deque<Instant> attempts = failedAttempts.computeIfAbsent(email, key -> new ArrayDeque<>());
+		synchronized (attempts) {
+			attempts.addLast(Instant.now());
+		}
 	}
 
 	private String generateAccessCode() {
-		Random random = new Random();
-		int code = 100000 + random.nextInt(900000);
+		int code = 100000 + RANDOM.nextInt(900000);
 		return String.valueOf(code);
 	}
 
-	private boolean isAdmin(String email) {
+	public boolean isAdmin(String email) {
 		if (adminEmailsConfig == null || adminEmailsConfig.trim().isEmpty()) {
 			return false;
 		}
