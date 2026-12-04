@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Spinner } from "./ui";
+import { api, session } from "../lib/api";
+import { Spinner } from "../ui";
 
 function LockIcon() {
   return (
@@ -9,7 +10,7 @@ function LockIcon() {
   );
 }
 
-export default function LoginPage({ onSuccess, apiBase }) {
+export default function LoginPage({ onSuccess }) {
   const params = new URLSearchParams(window.location.search);
   const magicEmail = params.get("verifyEmail") || "";
   const magicCode = params.get("code") || "";
@@ -21,8 +22,6 @@ export default function LoginPage({ onSuccess, apiBase }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const authApiBase = apiBase.replace("/transport-requests", "");
-
   useEffect(() => {
     if (mode === "verifying") {
       autoVerify();
@@ -31,25 +30,17 @@ export default function LoginPage({ onSuccess, apiBase }) {
 
   async function autoVerify() {
     try {
-      const response = await fetch(`${authApiBase}/auth/verify-code`, {
+      const data = await api("/auth/verify-code", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: magicEmail.trim(), code: magicCode.trim() })
+        auth: false,
+        body: { email: magicEmail.trim(), code: magicCode.trim() }
       });
-
-      if (!response.ok) {
-        setMode("verify");
-        setError("Link inválido ou expirado. Insira o código manualmente.");
-        return;
-      }
-
-      const data = await response.json();
-      localStorage.setItem("sessionToken", data.token);
+      session.set(data.token);
       window.history.replaceState({}, "", window.location.pathname);
       onSuccess();
     } catch {
       setMode("verify");
-      setError("Erro ao verificar. Insira o código manualmente.");
+      setError("Link inválido ou expirado. Insira o código manualmente.");
     }
   }
 
@@ -59,13 +50,12 @@ export default function LoginPage({ onSuccess, apiBase }) {
     setLoading(true);
 
     try {
-      const response = await fetch(`${authApiBase}/auth/request`, {
+      await api("/auth/request", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() })
+        auth: false,
+        body: { email: email.trim() },
+        fallbackError: "Não foi possível enviar a solicitação. Tente novamente."
       });
-
-      if (!response.ok) throw new Error("Não foi possível enviar a solicitação. Tente novamente.");
       setMessage("Solicitação enviada! Você receberá um link por email assim que for aprovado.");
       setMode("verify");
     } catch (err) {
@@ -81,18 +71,17 @@ export default function LoginPage({ onSuccess, apiBase }) {
     setLoading(true);
 
     try {
-      const response = await fetch(`${authApiBase}/auth/verify-code`, {
+      const data = await api("/auth/verify-code", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), code: code.trim() })
+        auth: false,
+        body: { email: email.trim(), code: code.trim() }
       });
-
-      if (!response.ok) throw new Error("Código inválido ou expirado.");
-      const data = await response.json();
-      localStorage.setItem("sessionToken", data.token);
+      session.set(data.token);
       onSuccess();
     } catch (err) {
-      setError(err.message);
+      setError(err.status === 429
+        ? "Muitas tentativas. Aguarde alguns minutos e tente novamente."
+        : err.status === 0 ? err.message : "Código inválido ou expirado.");
     } finally {
       setLoading(false);
     }

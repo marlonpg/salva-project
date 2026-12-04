@@ -766,7 +766,8 @@ label.checkbox-label {
   display: none;
 }
 
-.tab-nav button {
+.tab-nav a {
+  text-decoration: none;
   position: relative;
   background: none;
   border: none;
@@ -779,7 +780,7 @@ label.checkbox-label {
   transition: color 0.2s, background 0.2s;
 }
 
-.tab-nav button::after {
+.tab-nav a::after {
   content: "";
   position: absolute;
   left: 12px;
@@ -792,16 +793,16 @@ label.checkbox-label {
   transition: transform 0.25s var(--ease);
 }
 
-.tab-nav button:hover {
+.tab-nav a:hover {
   color: var(--text);
   background: var(--panel-2);
 }
 
-.tab-nav button.active {
+.tab-nav a.active {
   color: var(--accent);
 }
 
-.tab-nav button.active::after {
+.tab-nav a.active::after {
   transform: scaleX(1);
 }
 
@@ -1170,4 +1171,25 @@ label.checkbox-label {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   width: 1%;
+}
+
+/* ============ Filter summary & retry ============ */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -4px 0 14px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  animation: rise 0.25s var(--ease) backwards;
+}
+
+.error-retry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px;
 }

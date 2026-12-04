@@ -9,9 +9,9 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["icons/icon-192.svg", "icons/icon-512.svg"],
       manifest: {
-        name: "Solicitacoes de Transporte",
-        short_name: "Solicitacoes",
-        description: "Acompanhe, edite e revise solicitacoes de transporte.",
+        name: "Salva · Gestão de Transportes",
+        short_name: "Salva",
+        description: "Gestão de transportes, equipe e despesas.",
         start_url: "/",
         scope: "/",
         display: "standalone",
