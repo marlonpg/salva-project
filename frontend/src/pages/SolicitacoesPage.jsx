@@ -1,17 +1,23 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { DeleteIcon, EditIcon, MoreIcon } from "../components/icons";
 import SortTh from "../components/SortTh";
 import {
-  useDeleteTransportRequest, useImportSheet, useSaveTransportRequest, useSession, useTransportRequests
+  useImportSheet, useSaveTransportRequest, useSession, useTransportRequests, useUndoableDeleteTransportRequest
 } from "../hooks/queries";
 import { useClearFilters, useUrlSort, useUrlState } from "../hooks/useUrlState";
+import { documentWarning, formatDocument } from "../lib/documents";
 import { dateSortKey, formatDate, money, sortList } from "../lib/format";
 import { requestResult } from "../lib/finance";
 import { roleLabels, roleOptions } from "../lib/labels";
 import { kindFilter, kindFilterLabels, kindOptions, useStatusCatalog } from "../lib/statuses";
 import {
-  AnimatedNumber, ConfirmDialog, EmptyState, Modal, SkeletonRows, Spinner, StatusTag, useToast
+  AnimatedNumber, EmptyState, Modal, MoneyInput, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useRowFlash, useToast
 } from "../ui";
+
+/** Tax is 6% of the value in the spreadsheet history; the form pre-fills it. */
+const TAX_RATE = 0.06;
+const autoTax = (amount) => (amount === "" ? "" : (Number(amount) * TAX_RATE).toFixed(2));
 
 const emptyMember = () => ({ id: null, personName: "", role: "DRIVER", amount: "" });
 
@@ -90,8 +96,11 @@ export default function SolicitacoesPage() {
     [requestsQuery.data]
   );
   const saveMutation = useSaveTransportRequest();
-  const deleteMutation = useDeleteTransportRequest();
+  const removeRequest = useUndoableDeleteTransportRequest();
   const importMutation = useImportSheet();
+  const discard = useDiscardGuard();
+  const [flashId, flashRow] = useRowFlash();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [search, setSearch] = useUrlState("q");
   const [statusFilter, setStatusFilter] = useUrlState("status", "ALL");
@@ -104,7 +113,7 @@ export default function SolicitacoesPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
-  const [pendingDeleteId, setPendingDeleteId] = useState(null);
+  const [initialForm, setInitialForm] = useState(emptyForm);
   const [importResult, setImportResult] = useState(null);
   const fileInputRef = useRef(null);
 
@@ -160,25 +169,79 @@ export default function SolicitacoesPage() {
 
   const formResult = requestResult(form);
 
-  // The first active status (in the order set on the Status page) is the default for new requests.
-  function openNewModal() {
-    setForm({ ...emptyForm, status: statuses.active[0]?.code ?? "" });
+  function openForm(next) {
+    setForm(next);
+    setInitialForm(next);
     setModalOpen(true);
   }
+
+  // The first active status (in the order set on the Status page) is the default for new requests.
+  function openNewModal() {
+    openForm({ ...emptyForm, status: statuses.active[0]?.code ?? "" });
+  }
+
+  function openEditModal(row) {
+    openForm(normalizeForm(row));
+  }
+
+  // Deep links from the Ctrl+K palette: ?novo=1 opens a blank form, ?editar=<id> opens that request.
+  const novoParam = searchParams.get("novo");
+  const editarParam = searchParams.get("editar");
+  useEffect(() => {
+    if (!novoParam && !editarParam) return;
+    if (novoParam && !statuses.query.isSuccess) return;
+    if (editarParam && !requestsQuery.isSuccess) return;
+    if (novoParam) openNewModal();
+    const row = editarParam && rows.find((r) => String(r.id) === editarParam);
+    if (row) openEditModal(row);
+    setSearchParams((params) => { params.delete("novo"); params.delete("editar"); return params; }, { replace: true });
+  }, [novoParam, editarParam, statuses.query.isSuccess, requestsQuery.isSuccess]);
 
   // Active statuses, plus the request's current one if it was deactivated since.
   const formStatusOptions = statuses.list.filter((s) => s.active || s.code === form.status);
 
-  function openEditModal(row) {
-    setForm(normalizeForm(row));
-    setModalOpen(true);
-  }
+  const isDirty = JSON.stringify(form) !== JSON.stringify(initialForm);
 
   function closeModal() {
-    if (!saveMutation.isPending) setModalOpen(false);
+    if (saveMutation.isPending) return;
+    discard.guard(isDirty, () => setModalOpen(false));
   }
 
   const updateForm = (field, value) => setForm((current) => ({ ...current, [field]: value }));
+
+  // Tax follows the value (6%) until someone types a different tax.
+  const updateAmount = (amount) => setForm((current) => {
+    const taxWasAuto = current.tax === "" || Number(current.tax).toFixed(2) === autoTax(current.amount || 0);
+    return { ...current, amount, tax: taxWasAuto ? autoTax(amount) : current.tax };
+  });
+
+  // Known requesters (latest data wins) for autocomplete and auto-filling their CPF/email.
+  const requesterDirectory = useMemo(() => {
+    const directory = new Map();
+    [...rows].sort((a, b) => dateSortKey(a.serviceDate).localeCompare(dateSortKey(b.serviceDate))).forEach((row) => {
+      const name = (row.requester || "").trim();
+      if (!name) return;
+      const previous = directory.get(name.toLowerCase()) || {};
+      directory.set(name.toLowerCase(), {
+        name,
+        idNumber: row.requesterIdNumber || previous.idNumber || "",
+        email: row.requesterEmail || previous.email || ""
+      });
+    });
+    return directory;
+  }, [rows]);
+
+  function updateRequester(value) {
+    const known = requesterDirectory.get(value.trim().toLowerCase());
+    setForm((current) => ({
+      ...current,
+      requester: value,
+      requesterIdNumber: current.requesterIdNumber || known?.idNumber || "",
+      requesterEmail: current.requesterEmail || known?.email || ""
+    }));
+  }
+
+  const docWarning = documentWarning(form.requesterIdNumber);
 
   const updateTeamMember = (index, field, value) => setForm((current) => ({
     ...current,
@@ -196,22 +259,21 @@ export default function SolicitacoesPage() {
     event.preventDefault();
     const isEdit = Boolean(form.id);
     try {
-      await saveMutation.mutateAsync({ id: form.id || null, payload: toPayload(form) });
+      const saved = await saveMutation.mutateAsync({ id: form.id || null, payload: toPayload(form) });
       setModalOpen(false);
+      if (saved?.id) flashRow(saved.id);
       toast.success(isEdit ? "Solicitação atualizada" : "Solicitação criada");
     } catch (error) {
       toast.error(`Falha ao salvar: ${error.message}`);
     }
   }
 
-  async function confirmDelete() {
-    try {
-      await deleteMutation.mutateAsync(pendingDeleteId);
-      setPendingDeleteId(null);
-      toast.success("Solicitação excluída");
-    } catch (error) {
-      toast.error(error.message);
-    }
+  function deleteRow(row) {
+    removeRequest(row, {
+      toast,
+      message: `Solicitação nº ${rowNumbers.get(row.id)} excluída`,
+      errorMessage: "Falha ao excluir solicitação. Ela foi restaurada."
+    });
   }
 
   async function handleImportSheet(file) {
@@ -359,7 +421,7 @@ export default function SolicitacoesPage() {
             </thead>
             <tbody>
               {filteredRows.map((row, i) => (
-                <tr key={row.id} style={{ "--i": Math.min(i, 12) }}>
+                <tr key={row.id} data-row-id={row.id} className={flashId === row.id ? "row-flash" : undefined} style={{ "--i": Math.min(i, 12) }}>
                   <td data-label="Nº" className="row-num">{rowNumbers.get(row.id)}</td>
                   <td data-label="Data">{formatDate(row.serviceDate)}</td>
                   <td data-label="Status"><StatusTag status={row.status} label={statuses.label(row.status)} tone={statuses.tone(row.status)} /></td>
@@ -386,7 +448,7 @@ export default function SolicitacoesPage() {
                           <EditIcon />
                           <span>Editar</span>
                         </button>
-                        <button className="row-menu-item danger-text" type="button" onClick={() => setPendingDeleteId(row.id)}>
+                        <button className="row-menu-item danger-text" type="button" onClick={() => deleteRow(row)}>
                           <DeleteIcon />
                           <span>Excluir</span>
                         </button>
@@ -423,7 +485,13 @@ export default function SolicitacoesPage() {
 
           <label>
             Requerente
-            <input value={form.requester} onChange={(event) => updateForm("requester", event.target.value)} required />
+            <input
+              value={form.requester}
+              list="known-requesters"
+              autoComplete="off"
+              onChange={(event) => updateRequester(event.target.value)}
+              required
+            />
           </label>
 
           <div className="grid-2">
@@ -432,9 +500,13 @@ export default function SolicitacoesPage() {
               <input
                 value={form.requesterIdNumber}
                 onChange={(event) => updateForm("requesterIdNumber", event.target.value)}
+                onBlur={(event) => updateForm("requesterIdNumber", formatDocument(event.target.value))}
                 maxLength={64}
+                inputMode="text"
+                aria-invalid={docWarning ? "true" : undefined}
                 required
               />
+              {docWarning && <small className="field-hint field-warn" role="alert">{docWarning}</small>}
             </label>
             <label>
               Email
@@ -454,18 +526,21 @@ export default function SolicitacoesPage() {
             </label>
             <label>
               Valor
-              <input type="number" inputMode="decimal" min="0" step="0.01" value={form.amount} onChange={(event) => updateForm("amount", event.target.value)} required />
+              <MoneyInput value={form.amount} onChange={updateAmount} required />
             </label>
           </div>
 
           <div className="grid-2">
             <label>
               Imposto
-              <input type="number" inputMode="decimal" min="0" step="0.01" value={form.tax} onChange={(event) => updateForm("tax", event.target.value)} required />
+              <MoneyInput value={form.tax} onChange={(value) => updateForm("tax", value)} required />
+              {form.amount !== "" && Number(form.tax).toFixed(2) === autoTax(form.amount) && (
+                <small className="field-hint">6% do valor, preenchido automaticamente</small>
+              )}
             </label>
             <label>
               Custos extras
-              <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0,00" value={form.extraCost} onChange={(event) => updateForm("extraCost", event.target.value)} />
+              <MoneyInput value={form.extraCost} onChange={(value) => updateForm("extraCost", value)} />
             </label>
           </div>
 
@@ -480,6 +555,8 @@ export default function SolicitacoesPage() {
                   <input
                     aria-label="Nome da pessoa"
                     placeholder="Nome da pessoa"
+                    list="known-people"
+                    autoComplete="off"
                     value={member.personName}
                     onChange={(event) => updateTeamMember(index, "personName", event.target.value)}
                     required
@@ -487,15 +564,10 @@ export default function SolicitacoesPage() {
                   <select aria-label="Função" value={member.role} onChange={(event) => updateTeamMember(index, "role", event.target.value)}>
                     {roleOptions.map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
                   </select>
-                  <input
-                    type="number"
-                    inputMode="decimal"
+                  <MoneyInput
                     aria-label="Valor do membro"
-                    placeholder="Valor"
-                    min="0"
-                    step="0.01"
                     value={member.amount}
-                    onChange={(event) => updateTeamMember(index, "amount", event.target.value)}
+                    onChange={(value) => updateTeamMember(index, "amount", value)}
                     required
                   />
                   <button className="btn danger" type="button" onClick={() => removeTeamMember(index)}>Remover</button>
@@ -516,14 +588,14 @@ export default function SolicitacoesPage() {
         </form>
       </Modal>
 
-      <ConfirmDialog
-        open={pendingDeleteId !== null}
-        title="Excluir solicitação?"
-        message="Esta solicitação será removida. Esta ação não pode ser desfeita."
-        busy={deleteMutation.isPending}
-        onConfirm={confirmDelete}
-        onCancel={() => !deleteMutation.isPending && setPendingDeleteId(null)}
-      />
+      {discard.dialog}
+
+      <datalist id="known-requesters">
+        {[...requesterDirectory.values()].map((r) => <option key={r.name} value={r.name} />)}
+      </datalist>
+      <datalist id="known-people">
+        {memberOptions.map((name) => <option key={name} value={name} />)}
+      </datalist>
     </>
   );
 }

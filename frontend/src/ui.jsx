@@ -20,29 +20,33 @@ export function ToastProvider({ children }) {
     setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 220);
   }, []);
 
-  const push = useCallback((type, message, duration = 4000) => {
+  const push = useCallback((type, message, duration = 4000, action = null) => {
     const id = ++idRef.current;
-    setToasts((list) => [...list.slice(-3), { id, type, message }]);
+    setToasts((list) => [...list.slice(-3), { id, type, message, action, duration }]);
     if (duration) setTimeout(() => dismiss(id), duration);
   }, [dismiss]);
 
-  const api = useRef({
-    success: (m) => push("success", m),
-    error: (m) => push("error", m, 6000),
-    info: (m) => push("info", m)
-  });
+  const api = useRef({});
   api.current.success = (m) => push("success", m);
   api.current.error = (m) => push("error", m, 6000);
   api.current.info = (m) => push("info", m);
+  /** Toast with a button, e.g. undo(message, "Desfazer", fn). */
+  api.current.action = (m, label, onAction, duration = 6000) => push("info", m, duration, { label, onAction });
 
   return (
     <ToastContext.Provider value={api.current}>
       {children}
       <div className="toast-region" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast toast-${t.type}${t.leaving ? " leaving" : ""}`}>
+          <div key={t.id} className={`toast toast-${t.type}${t.leaving ? " leaving" : ""}${t.action ? " has-action" : ""}`}
+            style={t.action ? { "--toast-life": `${t.duration}ms` } : undefined}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={toastIcons[t.type]} fill="currentColor" /></svg>
             <span>{t.message}</span>
+            {t.action && (
+              <button type="button" className="toast-action" onClick={() => { t.action.onAction(); dismiss(t.id); }}>
+                {t.action.label}
+              </button>
+            )}
             <button type="button" className="toast-close" aria-label="Fechar" onClick={() => dismiss(t.id)}>×</button>
           </div>
         ))}
@@ -61,6 +65,8 @@ export function Modal({ open, onClose, children, className = "" }) {
   const [mounted, setMounted] = useState(open);
   const [closing, setClosing] = useState(false);
   const cardRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (open) {
@@ -82,7 +88,9 @@ export function Modal({ open, onClose, children, className = "" }) {
       cardRef.current?.querySelector("input:not([type=hidden]), select, textarea, button")?.focus();
     }, 60);
     function onKey(e) {
-      if (e.key === "Escape") onClose();
+      // only the topmost dialog reacts, so Escape on a confirm doesn't also close the form under it
+      const cards = document.querySelectorAll(".modal-card");
+      if (e.key === "Escape" && cards[cards.length - 1] === cardRef.current) onCloseRef.current();
     }
     document.addEventListener("keydown", onKey);
     return () => {
@@ -124,6 +132,68 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "Excluir", 
       </div>
     </Modal>
   );
+}
+
+/**
+ * Asks before throwing away unsaved form changes.
+ * Usage: const discard = useDiscardGuard(); discard.guard(isDirty, close); render {discard.dialog}.
+ */
+export function useDiscardGuard() {
+  const [pendingClose, setPendingClose] = useState(null);
+  return {
+    guard(dirty, close) {
+      if (dirty) setPendingClose(() => close);
+      else close();
+    },
+    dialog: (
+      <ConfirmDialog
+        open={pendingClose !== null}
+        title="Descartar alterações?"
+        message="Você tem alterações que ainda não foram salvas."
+        confirmLabel="Descartar"
+        onConfirm={() => { pendingClose?.(); setPendingClose(null); }}
+        onCancel={() => setPendingClose(null)}
+      />
+    )
+  };
+}
+
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+/**
+ * Currency field typed like a bank app: digits fill from the cents ("1", "12", "1234" -> R$ 12,34).
+ * `value` / `onChange` use a plain decimal string ("12.34") or "" when empty.
+ */
+export function MoneyInput({ value, onChange, ...props }) {
+  const display = value === "" || value === null || value === undefined ? "" : brl.format(Number(value));
+  return (
+    <input
+      {...props}
+      type="text"
+      inputMode="numeric"
+      value={display}
+      placeholder={props.placeholder ?? "R$ 0,00"}
+      onChange={(e) => {
+        const digits = e.target.value.replace(/\D/g, "").replace(/^0+/, "");
+        onChange(digits ? (Number(digits) / 100).toFixed(2) : "");
+      }}
+    />
+  );
+}
+
+/**
+ * Briefly highlights a table row (rendered with data-row-id) and scrolls it into view,
+ * so after saving the user sees where the record landed.
+ */
+export function useRowFlash() {
+  const [flashId, setFlashId] = useState(null);
+  useEffect(() => {
+    if (flashId === null) return undefined;
+    document.querySelector(`[data-row-id="${flashId}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const timer = setTimeout(() => setFlashId(null), 2400);
+    return () => clearTimeout(timer);
+  }, [flashId]);
+  return [flashId, setFlashId];
 }
 
 /* ---------- Small pieces ---------- */

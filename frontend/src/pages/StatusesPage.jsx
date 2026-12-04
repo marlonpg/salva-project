@@ -5,7 +5,7 @@ import {
 } from "../components/icons";
 import { useDeleteStatus, useReorderStatuses, useSaveStatus } from "../hooks/queries";
 import { kindHints, kindLabels, kindOptions, toneLabels, toneOptions, useStatusCatalog } from "../lib/statuses";
-import { ConfirmDialog, EmptyState, Modal, SkeletonRows, Spinner, StatusTag, useToast } from "../ui";
+import { ConfirmDialog, EmptyState, Modal, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useToast } from "../ui";
 
 const emptyForm = { id: null, label: "", kind: "OPEN", tone: "info", active: true, aliasesText: "" };
 
@@ -39,23 +39,25 @@ export default function StatusesPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [initialForm, setInitialForm] = useState(emptyForm);
+  const discard = useDiscardGuard();
   const [pendingDelete, setPendingDelete] = useState(null);
 
   const updateForm = (field, value) => setForm((current) => ({ ...current, [field]: value }));
   const editing = form.id ? list.find((s) => s.id === form.id) : null;
 
-  function openNew() {
-    setForm(emptyForm);
+  function openForm(next) {
+    setForm(next);
+    setInitialForm(next);
     setModalOpen(true);
   }
 
-  function openEdit(status) {
-    setForm(toForm(status));
-    setModalOpen(true);
-  }
+  const openNew = () => openForm(emptyForm);
+  const openEdit = (status) => openForm(toForm(status));
 
   function closeModal() {
-    if (!saveMutation.isPending) setModalOpen(false);
+    if (saveMutation.isPending) return;
+    discard.guard(JSON.stringify(form) !== JSON.stringify(initialForm), () => setModalOpen(false));
   }
 
   async function save(event) {
@@ -259,6 +261,8 @@ export default function StatusesPage() {
           </div>
         </form>
       </Modal>
+
+      {discard.dialog}
 
       <ConfirmDialog
         open={pendingDelete !== null}

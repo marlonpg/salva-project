@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { CheckIcon, DeleteIcon, EditIcon, MoreIcon } from "../components/icons";
 import SortTh from "../components/SortTh";
-import { useDeleteExpense, useExpenses, useSaveExpense, useToggleExpensePaid } from "../hooks/queries";
+import { useExpenses, useSaveExpense, useToggleExpensePaid, useUndoableDeleteExpense } from "../hooks/queries";
 import { useClearFilters, useUrlSort, useUrlState } from "../hooks/useUrlState";
 import { formatDate, money, sortList } from "../lib/format";
 import { categoryLabels, expenseCategories, expenseTypes, typeLabels } from "../lib/labels";
 import {
-  AnimatedNumber, ConfirmDialog, EmptyState, Modal, SkeletonRows, Spinner, StatusTag, useToast
+  AnimatedNumber, EmptyState, Modal, MoneyInput, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useRowFlash, useToast
 } from "../ui";
 
 const emptyExpenseForm = {
@@ -29,7 +30,10 @@ export default function DespesasPage() {
   const expensesQuery = useExpenses();
   const expenses = expensesQuery.data ?? [];
   const saveMutation = useSaveExpense();
-  const deleteMutation = useDeleteExpense();
+  const removeExpense = useUndoableDeleteExpense();
+  const discard = useDiscardGuard();
+  const [flashId, flashRow] = useRowFlash();
+  const [searchParams, setSearchParams] = useSearchParams();
   const togglePaidMutation = useToggleExpensePaid();
 
   const [search, setSearch] = useUrlState("q");
@@ -43,7 +47,13 @@ export default function DespesasPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(emptyExpenseForm);
-  const [pendingDeleteId, setPendingDeleteId] = useState(null);
+  const [initialForm, setInitialForm] = useState(emptyExpenseForm);
+  const isDirty = JSON.stringify(form) !== JSON.stringify(initialForm);
+
+  const requesterOptions = useMemo(
+    () => [...new Set(expenses.map((e) => (e.requerente || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")),
+    [expenses]
+  );
 
   const filteredExpenses = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -66,13 +76,26 @@ export default function DespesasPage() {
     pendente: filteredExpenses.filter((exp) => !exp.pago).reduce((sum, exp) => sum + Number(exp.valor || 0), 0)
   }), [filteredExpenses]);
 
-  function openNewModal() {
-    setForm(emptyExpenseForm);
+  function openForm(next) {
+    setForm(next);
+    setInitialForm(next);
     setModalOpen(true);
   }
 
+  function openNewModal() {
+    openForm(emptyExpenseForm);
+  }
+
+  // ?novo=1 (from the Ctrl+K palette) opens a blank form
+  const novoParam = searchParams.get("novo");
+  useEffect(() => {
+    if (!novoParam) return;
+    openNewModal();
+    setSearchParams((params) => { params.delete("novo"); return params; }, { replace: true });
+  }, [novoParam]);
+
   function openEditModal(exp) {
-    setForm({
+    openForm({
       id: exp.id ?? "",
       referencia: exp.referencia ?? "",
       requerente: exp.requerente ?? "",
@@ -83,19 +106,21 @@ export default function DespesasPage() {
       dataLancamento: exp.dataLancamento ?? "",
       occurrences: 1
     });
-    setModalOpen(true);
   }
 
   function closeModal() {
-    if (!saveMutation.isPending) setModalOpen(false);
+    if (saveMutation.isPending) return;
+    discard.guard(isDirty, () => setModalOpen(false));
   }
 
   async function saveExpense(event) {
     event.preventDefault();
     const isEdit = Boolean(form.id);
     try {
-      await saveMutation.mutateAsync({ id: form.id || null, payload: form });
+      const saved = await saveMutation.mutateAsync({ id: form.id || null, payload: form });
       setModalOpen(false);
+      const savedId = Array.isArray(saved) ? saved[0]?.id : saved?.id;
+      if (savedId) flashRow(savedId);
       toast.success(isEdit ? "Despesa atualizada" : "Despesa criada");
     } catch (error) {
       toast.error(error.message);
@@ -111,14 +136,12 @@ export default function DespesasPage() {
     }
   }
 
-  async function confirmDelete() {
-    try {
-      await deleteMutation.mutateAsync(pendingDeleteId);
-      setPendingDeleteId(null);
-      toast.success("Despesa excluída");
-    } catch (error) {
-      toast.error(error.message);
-    }
+  function deleteExpense(exp) {
+    removeExpense(exp, {
+      toast,
+      message: `Despesa “${exp.referencia}” excluída`,
+      errorMessage: "Falha ao excluir despesa. Ela foi restaurada."
+    });
   }
 
   return (
@@ -185,7 +208,7 @@ export default function DespesasPage() {
             </thead>
             <tbody>
               {filteredExpenses.map((exp, i) => (
-                <tr key={exp.id} style={{ "--i": Math.min(i, 12) }}>
+                <tr key={exp.id} data-row-id={exp.id} className={flashId === exp.id ? "row-flash" : undefined} style={{ "--i": Math.min(i, 12) }}>
                   <td data-label="Data">{formatDate(exp.dataLancamento)}</td>
                   <td data-label="Referência" className="description-cell">{exp.referencia}</td>
                   <td data-label="Requerente">{exp.requerente || "-"}</td>
@@ -209,7 +232,7 @@ export default function DespesasPage() {
                           <CheckIcon />
                           <span>{exp.pago ? "Marcar pendente" : "Marcar pago"}</span>
                         </button>
-                        <button className="row-menu-item danger-text" type="button" onClick={() => setPendingDeleteId(exp.id)}>
+                        <button className="row-menu-item danger-text" type="button" onClick={() => deleteExpense(exp)}>
                           <DeleteIcon />
                           <span>Excluir</span>
                         </button>
@@ -232,7 +255,7 @@ export default function DespesasPage() {
           </label>
           <label>
             Requerente (opcional)
-            <input type="text" value={form.requerente} onChange={(e) => setForm({ ...form, requerente: e.target.value })} />
+            <input type="text" list="known-expense-requesters" autoComplete="off" value={form.requerente} onChange={(e) => setForm({ ...form, requerente: e.target.value })} />
           </label>
           <div className="grid-2">
             <label>
@@ -257,7 +280,7 @@ export default function DespesasPage() {
           <div className="grid-2">
             <label>
               Valor
-              <input type="number" inputMode="decimal" step="0.01" value={form.valor} onChange={(e) => setForm({ ...form, valor: e.target.value })} required />
+              <MoneyInput value={form.valor} onChange={(valor) => setForm({ ...form, valor })} required />
             </label>
             <label>
               Data
@@ -276,14 +299,11 @@ export default function DespesasPage() {
         </form>
       </Modal>
 
-      <ConfirmDialog
-        open={pendingDeleteId !== null}
-        title="Excluir despesa?"
-        message="Esta ação não pode ser desfeita."
-        busy={deleteMutation.isPending}
-        onConfirm={confirmDelete}
-        onCancel={() => !deleteMutation.isPending && setPendingDeleteId(null)}
-      />
+      {discard.dialog}
+
+      <datalist id="known-expense-requesters">
+        {requesterOptions.map((name) => <option key={name} value={name} />)}
+      </datalist>
     </>
   );
 }

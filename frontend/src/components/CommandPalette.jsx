@@ -1,0 +1,157 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useNavigate } from "react-router-dom";
+import { useExpenses, useSession, useTransportRequests } from "../hooks/queries";
+import { formatDate, money } from "../lib/format";
+
+const normalize = (text) => String(text || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+const pages = [
+  { label: "Painel", to: "/painel", keywords: "dashboard inicio lucro" },
+  { label: "Solicitações", to: "/solicitacoes", keywords: "transportes servicos" },
+  { label: "Despesas", to: "/despesas", keywords: "gastos contas" },
+  { label: "Status", to: "/status", keywords: "situacao etapas" },
+  { label: "Admin", to: "/admin", keywords: "acessos backups usuarios", adminOnly: true }
+];
+
+const actions = [
+  { label: "Nova solicitação", to: "/solicitacoes?novo=1", keywords: "criar adicionar transporte" },
+  { label: "Nova despesa", to: "/despesas?novo=1", keywords: "criar adicionar gasto" }
+];
+
+function Palette({ onClose }) {
+  const navigate = useNavigate();
+  const { data: user } = useSession();
+  const { data: requests = [] } = useTransportRequests();
+  const { data: expenses = [] } = useExpenses();
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const inputRef = useRef(null);
+  const listRef = useRef(null);
+
+  useEffect(() => { inputRef.current?.focus(); }, []);
+
+  const results = useMemo(() => {
+    const q = normalize(query.trim());
+    const matches = (...fields) => !q || fields.some((f) => normalize(f).includes(q));
+    const groups = [];
+
+    const actionItems = actions.filter((a) => matches(a.label, a.keywords))
+      .map((a) => ({ key: a.to, group: "Ações", title: a.label, to: a.to, icon: "+" }));
+    const pageItems = pages.filter((p) => (!p.adminOnly || user?.admin) && matches(p.label, p.keywords))
+      .map((p) => ({ key: p.to, group: "Ir para", title: p.label, to: p.to, icon: "›" }));
+    groups.push(...actionItems, ...pageItems);
+
+    if (q.length >= 2) {
+      const requestItems = requests
+        .filter((r) => matches(r.description, r.requester, r.requesterIdNumber, ...(r.team || []).map((m) => m.personName)))
+        .sort((a, b) => String(b.serviceDate).localeCompare(String(a.serviceDate)))
+        .slice(0, 6)
+        .map((r) => ({
+          key: `r${r.id}`, group: "Solicitações", icon: "◆",
+          title: r.description, detail: `${r.requester} · ${formatDate(r.serviceDate)} · ${money(r.amount)}`,
+          to: `/solicitacoes?editar=${r.id}`
+        }));
+      const expenseItems = expenses
+        .filter((e) => matches(e.referencia, e.requerente))
+        .slice(0, 4)
+        .map((e) => ({
+          key: `e${e.id}`, group: "Despesas", icon: "◇",
+          title: e.referencia, detail: `${formatDate(e.dataLancamento)} · ${money(e.valor)}`,
+          to: `/despesas?q=${encodeURIComponent(e.referencia)}`
+        }));
+      groups.push(...requestItems, ...expenseItems);
+    }
+    return groups;
+  }, [query, requests, expenses, user?.admin]);
+
+  useEffect(() => { setActive(0); }, [query]);
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  function go(item) {
+    if (!item) return;
+    onClose();
+    navigate(item.to);
+  }
+
+  function onKeyDown(e) {
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => Math.min(i + 1, results.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
+    else if (e.key === "Enter") { e.preventDefault(); go(results[active]); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
+  }
+
+  let lastGroup = null;
+  return createPortal(
+    <div className="palette-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="palette" role="dialog" aria-modal="true" aria-label="Busca rápida">
+        <input
+          ref={inputRef}
+          className="palette-input"
+          placeholder="Buscar solicitações, despesas, páginas…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={onKeyDown}
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="palette-list"
+          aria-activedescendant={results[active] ? `palette-${results[active].key}` : undefined}
+        />
+        <ul className="palette-list" id="palette-list" role="listbox" ref={listRef}>
+          {results.map((item, index) => {
+            const header = item.group !== lastGroup ? item.group : null;
+            lastGroup = item.group;
+            return (
+              <li key={item.key} role="presentation">
+                {header && <div className="palette-group" role="presentation">{header}</div>}
+                <div
+                  id={`palette-${item.key}`}
+                  role="option"
+                  aria-selected={index === active}
+                  data-index={index}
+                  className={`palette-item${index === active ? " active" : ""}`}
+                  onMouseMove={() => setActive(index)}
+                  onClick={() => go(item)}
+                >
+                  <span className="palette-icon" aria-hidden="true">{item.icon}</span>
+                  <span className="palette-text">
+                    <b>{item.title}</b>
+                    {item.detail && <small>{item.detail}</small>}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+          {!results.length && <li className="palette-empty">Nada encontrado para “{query}”.</li>}
+        </ul>
+        <div className="palette-footer" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> navegar</span>
+          <span><kbd>Enter</kbd> abrir</span>
+          <span><kbd>Esc</kbd> fechar</span>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+/** Global Ctrl/Cmd+K quick search. Render once in the app shell; open it with the returned `open`. */
+export function useCommandPalette() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    function onKey(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen((value) => !value);
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  return {
+    open: () => setOpen(true),
+    element: open ? <Palette onClose={() => setOpen(false)} /> : null
+  };
+}

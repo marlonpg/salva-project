@@ -11,6 +11,56 @@ export const keys = {
   statuses: ["statuses"]
 };
 
+/* ---------- Undoable deletes ---------- */
+
+// Deleting hides the item at once and only calls the server after the undo window,
+// like Gmail. Items waiting for deletion are filtered out of the list queries.
+const UNDO_WINDOW_MS = 6000;
+const pendingDeletes = new Map(); // "<queryKey>:<id>" -> { timer, commit }
+const pendingKey = (queryKey, id) => `${queryKey.join("/")}:${id}`;
+
+function hidePendingDeletes(queryKey) {
+  return (list) => (list || []).filter((item) => !pendingDeletes.has(pendingKey(queryKey, item.id)));
+}
+
+// Closing the tab inside the undo window still deletes (keepalive lets the request finish).
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    pendingDeletes.forEach((entry) => { clearTimeout(entry.timer); entry.commit(true); });
+    pendingDeletes.clear();
+  });
+}
+
+/**
+ * Returns remove(item, { message, onError }) that hides `item` now, shows an undo toast,
+ * and deletes it on the server when the toast expires.
+ */
+function useUndoableDelete(queryKey, pathFor) {
+  const queryClient = useQueryClient();
+  const refreshList = () => queryClient.setQueryData(queryKey, (list) => (list ? [...list] : list));
+
+  return (item, { toast, message, errorMessage }) => {
+    const key = pendingKey(queryKey, item.id);
+    const commit = (keepalive = false) => api(pathFor(item.id), { method: "DELETE", keepalive })
+      .catch(() => toast.error(errorMessage))
+      .finally(() => {
+        pendingDeletes.delete(key);
+        if (!keepalive) queryClient.invalidateQueries({ queryKey });
+      });
+    const timer = setTimeout(() => commit(), UNDO_WINDOW_MS);
+    pendingDeletes.set(key, { timer, commit });
+    refreshList();
+
+    toast.action(message, "Desfazer", () => {
+      const entry = pendingDeletes.get(key);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      pendingDeletes.delete(key);
+      refreshList();
+    }, UNDO_WINDOW_MS);
+  };
+}
+
 /* ---------- Session ---------- */
 
 export function useSession() {
@@ -29,10 +79,13 @@ export function useLogout() {
 
 /* ---------- Transport requests ---------- */
 
+const visibleRequests = hidePendingDeletes(keys.requests);
+
 export function useTransportRequests() {
   return useQuery({
     queryKey: keys.requests,
-    queryFn: () => api("/transport-requests", { fallbackError: "Falha ao carregar solicitações" })
+    queryFn: () => api("/transport-requests", { fallbackError: "Falha ao carregar solicitações" }),
+    select: visibleRequests
   });
 }
 
@@ -48,13 +101,9 @@ export function useSaveTransportRequest() {
   });
 }
 
-export function useDeleteTransportRequest() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id) => api(`/transport-requests/${id}`, { method: "DELETE", fallbackError: "Falha ao excluir solicitação" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.requests })
-  });
-}
+/** remove(row, { toast, message, errorMessage }) with a 6s undo window. */
+export const useUndoableDeleteTransportRequest = () =>
+  useUndoableDelete(keys.requests, (id) => `/transport-requests/${id}`);
 
 export function useImportSheet() {
   const queryClient = useQueryClient();
@@ -121,10 +170,13 @@ export function useReorderStatuses() {
 
 /* ---------- Expenses ---------- */
 
+const visibleExpenses = hidePendingDeletes(keys.expenses);
+
 export function useExpenses() {
   return useQuery({
     queryKey: keys.expenses,
-    queryFn: () => api("/expenses", { fallbackError: "Falha ao carregar despesas" })
+    queryFn: () => api("/expenses", { fallbackError: "Falha ao carregar despesas" }),
+    select: visibleExpenses
   });
 }
 
@@ -140,13 +192,9 @@ export function useSaveExpense() {
   });
 }
 
-export function useDeleteExpense() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id) => api(`/expenses/${id}`, { method: "DELETE", fallbackError: "Falha ao excluir despesa" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.expenses })
-  });
-}
+/** remove(expense, { toast, message, errorMessage }) with a 6s undo window. */
+export const useUndoableDeleteExpense = () =>
+  useUndoableDelete(keys.expenses, (id) => `/expenses/${id}`);
 
 /** Flips "pago" instantly in the cache and rolls back if the server rejects it. */
 export function useToggleExpensePaid() {

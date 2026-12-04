@@ -2,7 +2,10 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useLogout, useSession } from "../hooks/queries";
 import { session } from "../lib/api";
 import { useRowMenuDismiss } from "../ui";
-import { DashboardIcon, LogoutIcon, RouteIcon, ShieldIcon, TagIcon, WalletIcon } from "./icons";
+import { useCommandPalette } from "./CommandPalette";
+import { DashboardIcon, LogoutIcon, RouteIcon, SearchIcon, ShieldIcon, TagIcon, WalletIcon } from "./icons";
+
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 const pages = [
   { to: "/painel", label: "Painel", icon: DashboardIcon,
@@ -26,6 +29,7 @@ export default function AppShell() {
   const { pathname } = useLocation();
   const { data: user } = useSession();
   const logout = useLogout();
+  const palette = useCommandPalette();
   const visiblePages = pages.filter((page) => !page.adminOnly || user?.admin);
   const current = pages.find((page) => pathname.startsWith(page.to)) ?? pages[0];
 
@@ -50,6 +54,11 @@ export default function AppShell() {
           <span className="brand-mark" aria-hidden="true">S</span>
           <span className="brand-name">Salva</span>
         </div>
+        <button type="button" className="search-trigger" onClick={palette.open}>
+          <SearchIcon />
+          <span>Buscar…</span>
+          <kbd>{isMac ? "⌘" : "Ctrl"} K</kbd>
+        </button>
         <nav className="sidebar-nav" aria-label="Principal">{navLinks}</nav>
         <div className="sidebar-user">
           <span className="avatar" aria-hidden="true">{initials(user?.email)}</span>
@@ -67,9 +76,14 @@ export default function AppShell() {
               <h1>{current.title}</h1>
               <p>{current.subtitle}</p>
             </div>
-            <button className="btn icon-btn btn-ghost mobile-only" title="Sair" aria-label="Sair" onClick={handleLogout} disabled={logout.isPending}>
-              <LogoutIcon />
-            </button>
+            <div className="hero-actions mobile-only">
+              <button className="btn icon-btn btn-ghost" title="Buscar" aria-label="Buscar" onClick={palette.open}>
+                <SearchIcon />
+              </button>
+              <button className="btn icon-btn btn-ghost" title="Sair" aria-label="Sair" onClick={handleLogout} disabled={logout.isPending}>
+                <LogoutIcon />
+              </button>
+            </div>
           </div>
         </header>
 
@@ -80,6 +94,7 @@ export default function AppShell() {
       </main>
 
       <nav className="bottom-nav" aria-label="Principal">{navLinks}</nav>
+      {palette.element}
     </div>
   );
 }
