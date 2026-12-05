@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { useExpenses, useSession, useTransportRequests } from "../hooks/queries";
+import { useExpenses, useMedications, useSession, useTransportRequests } from "../hooks/queries";
 import { formatDate, money } from "../lib/format";
 
 const normalize = (text) => String(text || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -10,13 +10,15 @@ const pages = [
   { label: "Painel", to: "/painel", keywords: "dashboard inicio lucro" },
   { label: "Solicitações", to: "/solicitacoes", keywords: "transportes servicos" },
   { label: "Despesas", to: "/despesas", keywords: "gastos contas" },
+  { label: "Estoque de medicamentos", to: "/estoque", keywords: "remedios medicacao lotes validade" },
   { label: "Status", to: "/status", keywords: "situacao etapas" },
   { label: "Admin", to: "/admin", keywords: "acessos backups usuarios", adminOnly: true }
 ];
 
 const actions = [
   { label: "Nova solicitação", to: "/solicitacoes?novo=1", keywords: "criar adicionar transporte" },
-  { label: "Nova despesa", to: "/despesas?novo=1", keywords: "criar adicionar gasto" }
+  { label: "Nova despesa", to: "/despesas?novo=1", keywords: "criar adicionar gasto" },
+  { label: "Novo medicamento", to: "/estoque?novo=1", keywords: "criar adicionar remedio estoque lote" }
 ];
 
 function Palette({ onClose }) {
@@ -24,6 +26,7 @@ function Palette({ onClose }) {
   const { data: user } = useSession();
   const { data: requests = [] } = useTransportRequests();
   const { data: expenses = [] } = useExpenses();
+  const { data: medications = [] } = useMedications();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
@@ -60,10 +63,18 @@ function Palette({ onClose }) {
           title: e.referencia, detail: `${formatDate(e.dataLancamento)} · ${money(e.valor)}`,
           to: `/despesas?q=${encodeURIComponent(e.referencia)}`
         }));
-      groups.push(...requestItems, ...expenseItems);
+      const medicationItems = medications
+        .filter((m) => matches(m.name, m.laboratory, m.batchNumber))
+        .slice(0, 4)
+        .map((m) => ({
+          key: `m${m.id}`, group: "Estoque", icon: "✚",
+          title: m.name, detail: [m.batchNumber && `lote ${m.batchNumber}`, `disp. ${Number(m.availableQuantity)} ${m.unit}`].filter(Boolean).join(" · "),
+          to: `/estoque?q=${encodeURIComponent(m.name)}`
+        }));
+      groups.push(...requestItems, ...medicationItems, ...expenseItems);
     }
     return groups;
-  }, [query, requests, expenses, user?.admin]);
+  }, [query, requests, expenses, medications, user?.admin]);
 
   useEffect(() => { setActive(0); }, [query]);
   useEffect(() => {

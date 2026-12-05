@@ -18,6 +18,7 @@ public record TransportRequestPayload(
 	BigDecimal amount,
 	BigDecimal tax,
 	BigDecimal extraCost,
-	List<TransportRequestTeamPayload> team
+	List<TransportRequestTeamPayload> team,
+	List<TransportRequestMedicationPayload> medications
 ) {
 }

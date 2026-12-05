@@ -1,15 +1,21 @@
 package com.salva.project.backend.api;
 
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.salva.project.backend.api.dto.TransportRequestMedicationPayload;
 import com.salva.project.backend.api.dto.TransportRequestPayload;
 import com.salva.project.backend.api.dto.TransportRequestTeamPayload;
+import com.salva.project.backend.domain.Medication;
 import com.salva.project.backend.domain.TransportRequest;
+import com.salva.project.backend.domain.TransportRequestMedication;
 import com.salva.project.backend.domain.TransportRequestTeam;
 import com.salva.project.backend.repository.TransportRequestRepository;
 
@@ -18,10 +24,16 @@ public class TransportRequestService {
 
 	private final TransportRequestRepository repository;
 	private final RequestStatusService statusService;
+	private final MedicationService medicationService;
 
-	public TransportRequestService(TransportRequestRepository repository, RequestStatusService statusService) {
+	public TransportRequestService(
+		TransportRequestRepository repository,
+		RequestStatusService statusService,
+		MedicationService medicationService
+	) {
 		this.repository = repository;
 		this.statusService = statusService;
+		this.medicationService = medicationService;
 	}
 
 	@Transactional(readOnly = true)
@@ -79,6 +91,47 @@ public class TransportRequestService {
 			entity.setUpdatedAt(payload.updatedAt());
 		}
 		entity.setTeam(toTeamEntities(payload.team()));
+		entity.setMedications(toMedicationEntities(payload.medications(), entity.getId()));
+	}
+
+	/**
+	 * Builds the medication rows and checks stock: each medication's total on this request must fit
+	 * in what is left after every OTHER request's usage (so editing a request doesn't count itself).
+	 */
+	private List<TransportRequestMedication> toMedicationEntities(List<TransportRequestMedicationPayload> payload, Long requestId) {
+		if (payload == null || payload.isEmpty()) {
+			return List.of();
+		}
+		Map<Long, BigDecimal> totals = new LinkedHashMap<>();
+		for (TransportRequestMedicationPayload line : payload) {
+			if (line.medicationId() == null) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escolha o medicamento em cada linha de medicação.");
+			}
+			if (line.quantity() == null || line.quantity().signum() <= 0) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe a quantidade usada de cada medicamento.");
+			}
+			totals.merge(line.medicationId(), line.quantity(), BigDecimal::add);
+		}
+		Map<Long, Medication> medications = new LinkedHashMap<>();
+		for (Map.Entry<Long, BigDecimal> total : totals.entrySet()) {
+			Medication medication = medicationService.get(total.getKey());
+			BigDecimal available = medicationService.available(medication, requestId);
+			if (total.getValue().compareTo(available) > 0) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Estoque insuficiente de " + medication.getName()
+						+ (medication.getBatchNumber() != null ? " (lote " + medication.getBatchNumber() + ")" : "")
+						+ ": disponível " + available.stripTrailingZeros().toPlainString() + " " + medication.getUnit() + ".");
+			}
+			medications.put(medication.getId(), medication);
+		}
+		return payload.stream()
+			.map(line -> {
+				TransportRequestMedication usage = new TransportRequestMedication();
+				usage.setMedication(medications.get(line.medicationId()));
+				usage.setQuantity(line.quantity());
+				return usage;
+			})
+			.toList();
 	}
 
 	private List<TransportRequestTeam> toTeamEntities(List<TransportRequestTeamPayload> teamPayload) {
@@ -120,7 +173,15 @@ public class TransportRequestService {
 			entity.getAmount(),
 			entity.getTax(),
 			entity.getExtraCost(),
-			teamPayload
+			teamPayload,
+			entity.getMedications().stream()
+				.map(usage -> new TransportRequestMedicationPayload(
+					usage.getId(),
+					usage.getMedication().getId(),
+					usage.getMedication().getName(),
+					usage.getMedication().getUnit(),
+					usage.getQuantity()))
+				.toList()
 		);
 	}
 }

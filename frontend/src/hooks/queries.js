@@ -8,7 +8,8 @@ export const keys = {
   requests: ["transport-requests"],
   expenses: ["expenses"],
   loginRequests: ["login-requests"],
-  statuses: ["statuses"]
+  statuses: ["statuses"],
+  medications: ["medications"]
 };
 
 /* ---------- Undoable deletes ---------- */
@@ -35,17 +36,20 @@ if (typeof window !== "undefined") {
  * Returns remove(item, { message, onError }) that hides `item` now, shows an undo toast,
  * and deletes it on the server when the toast expires.
  */
-function useUndoableDelete(queryKey, pathFor) {
+function useUndoableDelete(queryKey, pathFor, alsoRefresh = []) {
   const queryClient = useQueryClient();
   const refreshList = () => queryClient.setQueryData(queryKey, (list) => (list ? [...list] : list));
 
   return (item, { toast, message, errorMessage }) => {
     const key = pendingKey(queryKey, item.id);
     const commit = (keepalive = false) => api(pathFor(item.id), { method: "DELETE", keepalive })
-      .catch(() => toast.error(errorMessage))
+      .catch((error) => toast.error(error?.status === 409 ? error.message : errorMessage))
       .finally(() => {
         pendingDeletes.delete(key);
-        if (!keepalive) queryClient.invalidateQueries({ queryKey });
+        if (!keepalive) {
+          queryClient.invalidateQueries({ queryKey });
+          alsoRefresh.forEach((other) => queryClient.invalidateQueries({ queryKey: other }));
+        }
       });
     const timer = setTimeout(() => commit(), UNDO_WINDOW_MS);
     pendingDeletes.set(key, { timer, commit });
@@ -97,13 +101,17 @@ export function useSaveTransportRequest() {
       body: payload,
       fallbackError: "Falha ao salvar solicitação"
     }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.requests })
+    // stock depends on what requests used
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.requests }),
+      queryClient.invalidateQueries({ queryKey: keys.medications })
+    ])
   });
 }
 
 /** remove(row, { toast, message, errorMessage }) with a 6s undo window. */
 export const useUndoableDeleteTransportRequest = () =>
-  useUndoableDelete(keys.requests, (id) => `/transport-requests/${id}`);
+  useUndoableDelete(keys.requests, (id) => `/transport-requests/${id}`, [keys.medications]);
 
 export function useImportSheet() {
   const queryClient = useQueryClient();
@@ -167,6 +175,35 @@ export function useReorderStatuses() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.statuses })
   });
 }
+
+/* ---------- Medication stock ---------- */
+
+const visibleMedications = hidePendingDeletes(keys.medications);
+
+export function useMedications({ enabled = true } = {}) {
+  return useQuery({
+    enabled,
+    queryKey: keys.medications,
+    queryFn: () => api("/medications", { fallbackError: "Falha ao carregar estoque" }),
+    select: visibleMedications
+  });
+}
+
+export function useSaveMedication() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }) => api(id ? `/medications/${id}` : "/medications", {
+      method: id ? "PUT" : "POST",
+      body: payload,
+      fallbackError: "Falha ao salvar medicamento"
+    }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.medications })
+  });
+}
+
+/** remove(medication, { toast, message, errorMessage }) with a 6s undo window. */
+export const useUndoableDeleteMedication = () =>
+  useUndoableDelete(keys.medications, (id) => `/medications/${id}`);
 
 /* ---------- Expenses ---------- */
 

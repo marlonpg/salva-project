@@ -2216,3 +2216,264 @@ kbd {
     display: none;
   }
 }
+
+/* ============ Medication stock ============ */
+.med-name-cell strong,
+.purchase-cell span {
+  display: block;
+}
+
+.med-name-cell span,
+.purchase-cell small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.expiry-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.stock-level {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+.stock-level .stock-empty {
+  color: var(--danger);
+}
+
+.stock-bar {
+  width: 72px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.stock-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+}
+
+.stock-table tr:has(+ .usage-row) td {
+  border-bottom: 0;
+}
+
+.stock-table .usage-row td {
+  padding: 0 16px 12px;
+}
+
+.stock-table tbody tr.usage-row:hover {
+  background: transparent;
+}
+
+.usage-toggle {
+  border: 0;
+  background: none;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border-radius: 8px;
+  color: var(--accent-strong);
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.usage-toggle:hover {
+  background: var(--accent-soft);
+}
+
+.usage-caret {
+  display: inline-block;
+  width: 1em;
+}
+
+.usage-none {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.usage-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  animation: fade-in 0.2s ease backwards;
+}
+
+.usage-list a {
+  display: grid;
+  grid-template-columns: 92px 1fr auto;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s;
+}
+
+.usage-list a:hover {
+  border-color: var(--accent);
+}
+
+.usage-date {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-desc small {
+  display: block;
+  color: var(--muted);
+}
+
+.usage-qty {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.qty-unit {
+  display: grid;
+  grid-template-columns: 1fr 120px;
+  gap: 8px;
+}
+
+/* medication lines on the request form */
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+
+.segmented button {
+  border: 0;
+  background: none;
+  padding: 6px 16px;
+  border-radius: 9px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.segmented button.active {
+  background: var(--panel);
+  color: var(--accent-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.med-block > .btn-sm {
+  justify-self: start;
+}
+
+.med-row {
+  display: grid;
+  grid-template-columns: 1fr 130px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.med-warning {
+  grid-column: 1 / -1;
+}
+
+.qty-input {
+  position: relative;
+}
+
+.qty-input input {
+  padding-right: 52px;
+}
+
+.qty-input span {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+.med-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.med-chip {
+  font-size: 0.78rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--info-soft);
+  color: var(--info);
+  white-space: nowrap;
+}
+
+/* "Mais" in the phone bottom bar */
+.nav-more {
+  flex: 1;
+  display: flex;
+}
+
+.nav-more summary {
+  flex: 1;
+  cursor: pointer;
+}
+
+.nav-more-panel {
+  top: auto;
+  bottom: calc(100% + 10px);
+  right: 4px;
+  transform-origin: bottom right;
+}
+
+@media (max-width: 759px) {
+  .med-row {
+    grid-template-columns: 1fr 110px;
+  }
+  .med-row .btn.danger {
+    grid-column: 1 / -1;
+  }
+
+  .stock-table tr:has(+ .usage-row) {
+    margin-bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    border-bottom: 0;
+  }
+
+  .stock-table tr.usage-row {
+    border-top: 1px dashed var(--border);
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    padding-top: 10px;
+  }
+
+  .stock-table .usage-row td {
+    display: block;
+    padding: 0;
+    text-align: left;
+  }
+
+  .usage-list a {
+    grid-template-columns: 1fr auto;
+  }
+  .usage-date {
+    grid-column: 1 / -1;
+  }
+}

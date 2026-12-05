@@ -5,6 +5,7 @@ import { session } from "./lib/api";
 import AdminPage from "./pages/AdminPage";
 import DashboardPage from "./pages/DashboardPage";
 import DespesasPage from "./pages/DespesasPage";
+import EstoquePage from "./pages/EstoquePage";
 import LoginPage from "./pages/LoginPage";
 import SolicitacoesPage from "./pages/SolicitacoesPage";
 import StatusesPage from "./pages/StatusesPage";
@@ -29,6 +30,7 @@ export default function App() {
         <Route path="/painel" element={<DashboardPage />} />
         <Route path="/solicitacoes" element={<SolicitacoesPage />} />
         <Route path="/despesas" element={<DespesasPage />} />
+        <Route path="/estoque" element={<EstoquePage />} />
         <Route path="/status" element={<StatusesPage />} />
         <Route path="/admin" element={<RequireAdmin><AdminPage /></RequireAdmin>} />
         <Route path="*" element={<Navigate to="/painel" replace />} />

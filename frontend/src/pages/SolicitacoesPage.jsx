@@ -3,13 +3,15 @@ import { useSearchParams } from "react-router-dom";
 import { DeleteIcon, EditIcon, MoreIcon } from "../components/icons";
 import SortTh from "../components/SortTh";
 import {
-  useImportSheet, useSaveTransportRequest, useSession, useTransportRequests, useUndoableDeleteTransportRequest
+  useImportSheet, useMedications, useSaveTransportRequest, useSession, useTransportRequests,
+  useUndoableDeleteTransportRequest
 } from "../hooks/queries";
 import { useClearFilters, useUrlSort, useUrlState } from "../hooks/useUrlState";
 import { documentWarning, formatDocument } from "../lib/documents";
 import { dateSortKey, formatDate, money, sortList } from "../lib/format";
 import { requestResult } from "../lib/finance";
 import { roleLabels, roleOptions } from "../lib/labels";
+import { expiryInfo, formatQty, medicationOptionLabel } from "../lib/medications";
 import { kindFilter, kindFilterLabels, kindOptions, useStatusCatalog } from "../lib/statuses";
 import {
   AnimatedNumber, EmptyState, Modal, MoneyInput, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useRowFlash, useToast
@@ -20,6 +22,7 @@ const TAX_RATE = 0.06;
 const autoTax = (amount) => (amount === "" ? "" : (Number(amount) * TAX_RATE).toFixed(2));
 
 const emptyMember = () => ({ id: null, personName: "", role: "DRIVER", amount: "" });
+const emptyMedication = () => ({ medicationId: "", quantity: "" });
 
 const emptyForm = {
   id: "",
@@ -32,7 +35,8 @@ const emptyForm = {
   amount: "",
   tax: "",
   extraCost: "",
-  team: [emptyMember()]
+  team: [emptyMember()],
+  medications: []
 };
 
 function normalizeForm(row) {
@@ -54,7 +58,8 @@ function normalizeForm(row) {
           role: member.role ?? "DRIVER",
           amount: member.amount ?? ""
         }))
-      : [emptyMember()]
+      : [emptyMember()],
+    medications: (row?.medications || []).map((m) => ({ medicationId: String(m.medicationId), quantity: String(m.quantity) }))
   };
 }
 
@@ -76,7 +81,10 @@ function toPayload(form) {
         personName: member.personName.trim(),
         role: member.role,
         amount: Number(member.amount)
-      }))
+      })),
+    medications: form.medications
+      .filter((m) => m.medicationId)
+      .map((m) => ({ medicationId: Number(m.medicationId), quantity: Number(m.quantity) }))
   };
 }
 
@@ -90,6 +98,8 @@ export default function SolicitacoesPage() {
 
   const requestsQuery = useTransportRequests();
   const statuses = useStatusCatalog();
+  const medicationsQuery = useMedications();
+  const stock = medicationsQuery.data ?? [];
   const { matches: statusMatches } = statuses;
   const rows = useMemo(
     () => (requestsQuery.data ?? []).map((row) => ({ ...row, result: requestResult(row) })),
@@ -144,7 +154,8 @@ export default function SolicitacoesPage() {
         || (row.description || "").toLowerCase().includes(term)
         || (row.requester || "").toLowerCase().includes(term)
         || (row.requesterIdNumber || "").toLowerCase().includes(term)
-        || (row.requesterEmail || "").toLowerCase().includes(term);
+        || (row.requesterEmail || "").toLowerCase().includes(term)
+        || (row.medications || []).some((m) => (m.medicationName || "").toLowerCase().includes(term));
       const matchesStatus = statusMatches(row.status, statusFilter);
       return matchesText && matchesStatus && matchesStart && matchesEnd && matchesMember;
     });
@@ -242,6 +253,53 @@ export default function SolicitacoesPage() {
   }
 
   const docWarning = documentWarning(form.requesterIdNumber);
+
+  /* ---------- medications used ---------- */
+
+  const usesMedication = form.medications.length > 0;
+  const setUsesMedication = (yes) => setForm((current) => ({
+    ...current,
+    medications: yes ? (current.medications.length ? current.medications : [emptyMedication()]) : []
+  }));
+  const updateMedication = (index, field, value) => setForm((current) => ({
+    ...current,
+    medications: current.medications.map((m, i) => (i === index ? { ...m, [field]: value } : m))
+  }));
+  const addMedication = () => setForm((current) => ({ ...current, medications: [...current.medications, emptyMedication()] }));
+  const removeMedication = (index) => setForm((current) => ({
+    ...current,
+    medications: current.medications.filter((_, i) => i !== index)
+  }));
+
+  // Stock this request may use: what's available plus what this request already had (when editing).
+  const stockForForm = useMemo(() => {
+    const ownUsage = new Map();
+    (initialForm.medications || []).forEach((m) => {
+      ownUsage.set(m.medicationId, (ownUsage.get(m.medicationId) || 0) + Number(m.quantity || 0));
+    });
+    return new Map(stock.map((med) => [String(med.id), {
+      med,
+      available: Number(med.availableQuantity) + (ownUsage.get(String(med.id)) || 0)
+    }]));
+  }, [stock, initialForm]);
+
+  /** Warning for one medication line: over stock (summing all lines of the same medication) or expired. */
+  function medicationWarning(line) {
+    const entry = stockForForm.get(line.medicationId);
+    if (!entry) return null;
+    const total = form.medications
+      .filter((m) => m.medicationId === line.medicationId)
+      .reduce((sum, m) => sum + Number(m.quantity || 0), 0);
+    if (total > entry.available) return `Só há ${formatQty(entry.available, entry.med.unit)} disponíveis.`;
+    if (expiryInfo(entry.med.expiryDate).state === "expired") return "Atenção: este lote está vencido.";
+    return null;
+  }
+
+  // Picker: medications with stock (or already on this request); expired ones last.
+  const medicationChoices = [...stockForForm.values()]
+    .filter(({ med, available }) => available > 0 || form.medications.some((m) => m.medicationId === String(med.id)))
+    .sort((a, b) => Number(expiryInfo(a.med.expiryDate).state === "expired") - Number(expiryInfo(b.med.expiryDate).state === "expired")
+      || a.med.name.localeCompare(b.med.name, "pt-BR"));
 
   const updateTeamMember = (index, field, value) => setForm((current) => ({
     ...current,
@@ -425,7 +483,16 @@ export default function SolicitacoesPage() {
                   <td data-label="Nº" className="row-num">{rowNumbers.get(row.id)}</td>
                   <td data-label="Data">{formatDate(row.serviceDate)}</td>
                   <td data-label="Status"><StatusTag status={row.status} label={statuses.label(row.status)} tone={statuses.tone(row.status)} /></td>
-                  <td data-label="Descrição" className="description-cell">{row.description}</td>
+                  <td data-label="Descrição" className="description-cell">
+                    {row.description}
+                    {row.medications?.length > 0 && (
+                      <span className="med-chips" title="Medicação utilizada">
+                        {row.medications.map((m) => (
+                          <span key={m.id} className="med-chip">💊 {m.medicationName} · {formatQty(m.quantity, m.unit)}</span>
+                        ))}
+                      </span>
+                    )}
+                  </td>
                   <td data-label="Requerente" className="requester-cell">
                     <div>
                       <strong>{row.requester}</strong>
@@ -574,6 +641,63 @@ export default function SolicitacoesPage() {
                 </div>
               ))}
             </div>
+          </div>
+
+          <div className="team-block med-block">
+            <div className="team-header">
+              <h3>Medicação utilizada?</h3>
+              <div className="segmented" role="radiogroup" aria-label="Medicação utilizada?">
+                <button type="button" role="radio" aria-checked={!usesMedication} className={!usesMedication ? "active" : ""} onClick={() => setUsesMedication(false)}>Não</button>
+                <button type="button" role="radio" aria-checked={usesMedication} className={usesMedication ? "active" : ""} onClick={() => setUsesMedication(true)}>Sim</button>
+              </div>
+            </div>
+            {usesMedication && (
+              <>
+                {!stock.length && medicationsQuery.isSuccess && (
+                  <p className="field-hint field-warn">Nenhum medicamento no estoque. Cadastre-os na aba Estoque.</p>
+                )}
+                <div className="team-rows">
+                  {form.medications.map((line, index) => {
+                    const entry = stockForForm.get(line.medicationId);
+                    const warning = medicationWarning(line);
+                    return (
+                      <div className="med-row" key={index}>
+                        <select
+                          aria-label="Medicamento"
+                          value={line.medicationId}
+                          onChange={(e) => updateMedication(index, "medicationId", e.target.value)}
+                          required
+                        >
+                          <option value="" disabled>Escolha o medicamento</option>
+                          {medicationChoices.map(({ med, available }) => (
+                            <option key={med.id} value={String(med.id)}>
+                              {medicationOptionLabel(med, available)}{expiryInfo(med.expiryDate).state === "expired" ? " · VENCIDO" : ""}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="qty-input">
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min="0.01"
+                            step="0.01"
+                            aria-label="Quantidade usada"
+                            placeholder="Qtd."
+                            value={line.quantity}
+                            onChange={(e) => updateMedication(index, "quantity", e.target.value)}
+                            required
+                          />
+                          <span>{entry?.med.unit || ""}</span>
+                        </div>
+                        <button className="btn danger" type="button" onClick={() => removeMedication(index)}>Remover</button>
+                        {warning && <small className="field-hint field-warn med-warning" role="alert">{warning}</small>}
+                      </div>
+                    );
+                  })}
+                </div>
+                <button className="btn btn-sm" type="button" onClick={addMedication}>+ Adicionar medicamento</button>
+              </>
+            )}
           </div>
 
           <div className="form-actions">

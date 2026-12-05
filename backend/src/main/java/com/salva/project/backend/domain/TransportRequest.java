@@ -6,6 +6,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.hibernate.annotations.BatchSize;
+
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -61,6 +63,11 @@ public class TransportRequest {
 
 	@OneToMany(mappedBy = "transportRequest", cascade = CascadeType.ALL, orphanRemoval = true)
 	private List<TransportRequestTeam> team = new ArrayList<>();
+
+	/** Loaded in batches: a second fetch-joined list would clash with `team` (multiple bag fetch). */
+	@OneToMany(mappedBy = "transportRequest", cascade = CascadeType.ALL, orphanRemoval = true)
+	@BatchSize(size = 200)
+	private List<TransportRequestMedication> medications = new ArrayList<>();
 
 	@PrePersist
 	void onCreate() {
@@ -189,5 +196,20 @@ public class TransportRequest {
 	public void addTeamMember(TransportRequestTeam member) {
 		member.setTransportRequest(this);
 		this.team.add(member);
+	}
+
+	public List<TransportRequestMedication> getMedications() {
+		return medications;
+	}
+
+	public void setMedications(List<TransportRequestMedication> medications) {
+		this.medications.clear();
+		if (medications == null) {
+			return;
+		}
+		for (TransportRequestMedication usage : medications) {
+			usage.setTransportRequest(this);
+			this.medications.add(usage);
+		}
 	}
 }

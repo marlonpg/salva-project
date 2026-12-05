@@ -3,7 +3,7 @@ import { useLogout, useSession } from "../hooks/queries";
 import { session } from "../lib/api";
 import { useRowMenuDismiss } from "../ui";
 import { useCommandPalette } from "./CommandPalette";
-import { DashboardIcon, LogoutIcon, RouteIcon, SearchIcon, ShieldIcon, TagIcon, WalletIcon } from "./icons";
+import { DashboardIcon, LogoutIcon, MoreIcon, PillIcon, RouteIcon, SearchIcon, ShieldIcon, TagIcon, WalletIcon } from "./icons";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -14,9 +14,11 @@ const pages = [
     title: "Solicitações de Transporte", subtitle: "Acompanhe, edite e revise solicitações." },
   { to: "/despesas", label: "Despesas", icon: WalletIcon,
     title: "Despesas", subtitle: "Gerencie todas as despesas do negócio." },
-  { to: "/status", label: "Status", icon: TagIcon,
+  { to: "/estoque", label: "Estoque", icon: PillIcon,
+    title: "Estoque de medicamentos", subtitle: "Lotes, validades e onde cada medicamento foi usado." },
+  { to: "/status", label: "Status", icon: TagIcon, secondary: true,
     title: "Status", subtitle: "Crie e organize os status das solicitações." },
-  { to: "/admin", label: "Admin", icon: ShieldIcon, adminOnly: true,
+  { to: "/admin", label: "Admin", icon: ShieldIcon, adminOnly: true, secondary: true,
     title: "Admin", subtitle: "Acessos e backups do sistema." }
 ];
 
@@ -40,12 +42,17 @@ export default function AppShell() {
     window.location.assign("/");
   }
 
-  const navLinks = visiblePages.map(({ to, label, icon: Icon }) => (
+  const linkFor = ({ to, label, icon: Icon }) => (
     <NavLink key={to} to={to} className="nav-link">
       <Icon />
       <span>{label}</span>
     </NavLink>
-  ));
+  );
+  const navLinks = visiblePages.map(linkFor);
+  // phones: main pages as tabs, the rest under "Mais"
+  const primaryPages = visiblePages.filter((page) => !page.secondary);
+  const secondaryPages = visiblePages.filter((page) => page.secondary);
+  const secondaryActive = secondaryPages.some((page) => pathname.startsWith(page.to));
 
   return (
     <div className="layout">
@@ -93,7 +100,24 @@ export default function AppShell() {
         </div>
       </main>
 
-      <nav className="bottom-nav" aria-label="Principal">{navLinks}</nav>
+      <nav className="bottom-nav" aria-label="Principal">
+        {primaryPages.map(linkFor)}
+        {secondaryPages.length > 0 && (
+          <details className="row-menu nav-more" key={pathname}>
+            <summary className={`nav-link${secondaryActive ? " active" : ""}`}>
+              <MoreIcon />
+              <span>Mais</span>
+            </summary>
+            <div className="row-menu-panel nav-more-panel">
+              {secondaryPages.map(({ to, label, icon: Icon }) => (
+                <NavLink key={to} to={to} className="row-menu-item">
+                  <Icon /><span>{label}</span>
+                </NavLink>
+              ))}
+            </div>
+          </details>
+        )}
+      </nav>
       {palette.element}
     </div>
   );

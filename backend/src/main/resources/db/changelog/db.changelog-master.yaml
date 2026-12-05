@@ -529,3 +529,110 @@ databaseChangeLog:
             referencedTableName: request_status
             referencedColumnNames: code
             constraintName: fk_transport_request_status
+  - changeSet:
+      id: 012-create-medication-stock
+      author: salva
+      comment: >
+        Medication stock (one row per purchased batch) and which medications each transport used.
+        Available stock is derived: purchased quantity minus usage on transports.
+      changes:
+        - createTable:
+            tableName: medication
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_medication
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: laboratory
+                  type: VARCHAR(200)
+              - column:
+                  name: batch_number
+                  type: VARCHAR(100)
+              - column:
+                  name: expiry_date
+                  type: DATE
+              - column:
+                  name: quantity
+                  type: DECIMAL(12,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: unit
+                  type: VARCHAR(20)
+                  defaultValue: un
+                  constraints:
+                    nullable: false
+              - column:
+                  name: purchase_date
+                  type: DATE
+              - column:
+                  name: purchase_place
+                  type: VARCHAR(200)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: transport_request_medication
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  defaultValueComputed: RANDOM_UUID()
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_transport_request_medication
+                    nullable: false
+              - column:
+                  name: transport_request_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: medication_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: quantity
+                  type: DECIMAL(12,2)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: transport_request_medication
+            baseColumnNames: transport_request_id
+            referencedTableName: transport_request
+            referencedColumnNames: id
+            constraintName: fk_trm_request
+            onDelete: CASCADE
+        # a medication used on a transport cannot be deleted (RESTRICT is the default)
+        - addForeignKeyConstraint:
+            baseTableName: transport_request_medication
+            baseColumnNames: medication_id
+            referencedTableName: medication
+            referencedColumnNames: id
+            constraintName: fk_trm_medication
+        - createIndex:
+            tableName: transport_request_medication
+            indexName: idx_trm_medication
+            columns:
+              - column:
+                  name: medication_id

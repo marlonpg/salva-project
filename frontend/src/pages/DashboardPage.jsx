@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import MonthlyChart from "../components/MonthlyChart";
-import { useExpenses, useLoginRequests, useSession, useTransportRequests } from "../hooks/queries";
+import { useExpenses, useLoginRequests, useMedications, useSession, useTransportRequests } from "../hooks/queries";
+import { expiryInfo } from "../lib/medications";
 import { useUrlState } from "../hooks/useUrlState";
 import {
   currentMonthKey, monthKey, monthLabel, monthRange, percentChange, shiftMonth, summarizeMonth
@@ -42,6 +43,7 @@ export default function DashboardPage() {
   const expensesQuery = useExpenses();
   const loginRequestsQuery = useLoginRequests({ enabled: Boolean(user?.admin) });
   const { kind: statusKind } = useStatusCatalog();
+  const medicationsQuery = useMedications();
   const [selected, setSelected] = useUrlState("mes", currentMonthKey());
 
   const requests = requestsQuery.data ?? [];
@@ -63,6 +65,9 @@ export default function DashboardPage() {
     const otherOpen = ofKind("OPEN");
     const unpaidExpenses = expenses.filter((e) => !e.pago);
     const pendingAccess = (loginRequestsQuery.data ?? []).filter((r) => r.status === "PENDING");
+    // only batches that still have something left matter
+    const expiringMeds = (medicationsQuery.data ?? []).filter((m) =>
+      Number(m.availableQuantity) > 0 && ["expired", "soon"].includes(expiryInfo(m.expiryDate).state));
     return [
       { key: "pay", label: "Pagamentos a receber", count: paymentPending.length, amount: sumAmount(paymentPending, "amount"),
         to: `/solicitacoes?status=${kindFilter("PAYMENT_PENDING")}`, tone: "warn" },
@@ -72,11 +77,13 @@ export default function DashboardPage() {
         to: `/solicitacoes?status=${kindFilter("OPEN")}`, tone: "info" },
       { key: "exp", label: "Despesas a pagar", count: unpaidExpenses.length, amount: sumAmount(unpaidExpenses, "valor"),
         to: "/despesas?pago=NAO", tone: "warn" },
+      { key: "meds", label: "Medicamentos vencidos ou vencendo", count: expiringMeds.length,
+        to: "/estoque?filtro=VENCENDO", tone: "warn" },
       ...(user?.admin
         ? [{ key: "access", label: "Pedidos de acesso", count: pendingAccess.length, to: "/admin", tone: "info" }]
         : [])
     ];
-  }, [requests, expenses, loginRequestsQuery.data, user?.admin, statusKind]);
+  }, [requests, expenses, loginRequestsQuery.data, medicationsQuery.data, user?.admin, statusKind]);
   const openItems = attention.filter((item) => item.count > 0);
 
   const teamPayouts = useMemo(() => {
@@ -168,7 +175,7 @@ export default function DashboardPage() {
               ))}
             </ul>
           ) : (
-            <p className="all-clear">✓ Tudo em dia: nenhum pagamento, nota fiscal ou despesa pendente.</p>
+            <p className="all-clear">✓ Tudo em dia: nenhum pagamento, nota fiscal, despesa ou medicamento pendente.</p>
           )}
         </section>
 
