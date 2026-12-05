@@ -12,10 +12,14 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.salva.project.backend.api.dto.TransportRequestMedicationPayload;
 import com.salva.project.backend.api.dto.TransportRequestPayload;
+import com.salva.project.backend.api.dto.TransportRequestPaymentPayload;
 import com.salva.project.backend.api.dto.TransportRequestTeamPayload;
 import com.salva.project.backend.domain.Medication;
+import com.salva.project.backend.domain.PaymentMethod;
+import com.salva.project.backend.domain.Person;
 import com.salva.project.backend.domain.TransportRequest;
 import com.salva.project.backend.domain.TransportRequestMedication;
+import com.salva.project.backend.domain.TransportRequestPayment;
 import com.salva.project.backend.domain.TransportRequestTeam;
 import com.salva.project.backend.repository.TransportRequestRepository;
 
@@ -25,15 +29,18 @@ public class TransportRequestService {
 	private final TransportRequestRepository repository;
 	private final RequestStatusService statusService;
 	private final MedicationService medicationService;
+	private final PersonService personService;
 
 	public TransportRequestService(
 		TransportRequestRepository repository,
 		RequestStatusService statusService,
-		MedicationService medicationService
+		MedicationService medicationService,
+		PersonService personService
 	) {
 		this.repository = repository;
 		this.statusService = statusService;
 		this.medicationService = medicationService;
+		this.personService = personService;
 	}
 
 	@Transactional(readOnly = true)
@@ -77,7 +84,12 @@ public class TransportRequestService {
 		statusService.validateForRequest(payload.status(), entity.getStatus());
 		entity.setStatus(payload.status());
 		entity.setDescription(payload.description());
-		entity.setRequester(payload.requester());
+		Person requester = personService.resolve(payload.requester(), payload.requesterIdNumber(), payload.requesterEmail());
+		if (requester == null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o requerente.");
+		}
+		entity.setRequesterPerson(requester);
+		entity.setRequester(requester.getName());
 		entity.setRequesterIdNumber(payload.requesterIdNumber() != null ? payload.requesterIdNumber() : "");
 		entity.setRequesterEmail(payload.requesterEmail() != null ? payload.requesterEmail() : "");
 		entity.setServiceDate(payload.serviceDate());
@@ -92,6 +104,35 @@ public class TransportRequestService {
 		}
 		entity.setTeam(toTeamEntities(payload.team()));
 		entity.setMedications(toMedicationEntities(payload.medications(), entity.getId()));
+		entity.setPayments(toPaymentEntities(payload.payments(), payload.amount()));
+	}
+
+	private List<TransportRequestPayment> toPaymentEntities(List<TransportRequestPaymentPayload> payload, BigDecimal amount) {
+		if (payload == null || payload.isEmpty()) {
+			return List.of();
+		}
+		BigDecimal total = BigDecimal.ZERO;
+		List<TransportRequestPayment> payments = new java.util.ArrayList<>();
+		for (TransportRequestPaymentPayload line : payload) {
+			if (line.paidOn() == null) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe a data de cada pagamento.");
+			}
+			if (line.amount() == null || line.amount().signum() <= 0) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o valor de cada pagamento.");
+			}
+			TransportRequestPayment payment = new TransportRequestPayment();
+			payment.setPaidOn(line.paidOn());
+			payment.setAmount(line.amount());
+			payment.setMethod(line.method() != null ? line.method() : PaymentMethod.PIX);
+			payment.setNote(line.note() == null || line.note().isBlank() ? null : line.note().trim());
+			payments.add(payment);
+			total = total.add(line.amount());
+		}
+		if (amount != null && total.compareTo(amount) > 0) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+				"Os pagamentos somam R$ " + total.toPlainString() + ", mais que o valor do serviço (R$ " + amount.toPlainString() + ").");
+		}
+		return payments;
 	}
 
 	/**
@@ -142,7 +183,9 @@ public class TransportRequestService {
 			.map(member -> {
 				TransportRequestTeam entity = new TransportRequestTeam();
 				entity.setId(member.id());
-				entity.setPersonName(member.personName());
+				Person person = personService.resolve(member.personName(), null, null);
+				entity.setPerson(person);
+				entity.setPersonName(person != null ? person.getName() : member.personName());
 				entity.setRole(member.role());
 				entity.setAmount(member.amount());
 				return entity;
@@ -156,7 +199,8 @@ public class TransportRequestService {
 				member.getId(),
 				member.getPersonName(),
 				member.getRole(),
-				member.getAmount()
+				member.getAmount(),
+				member.getPerson() != null ? member.getPerson().getId() : null
 			))
 			.toList();
 
@@ -181,6 +225,10 @@ public class TransportRequestService {
 					usage.getMedication().getName(),
 					usage.getMedication().getUnit(),
 					usage.getQuantity()))
+				.toList(),
+			entity.getRequesterPerson() != null ? entity.getRequesterPerson().getId() : null,
+			entity.getPayments().stream()
+				.map(p -> new TransportRequestPaymentPayload(p.getId(), p.getPaidOn(), p.getAmount(), p.getMethod(), p.getNote()))
 				.toList()
 		);
 	}

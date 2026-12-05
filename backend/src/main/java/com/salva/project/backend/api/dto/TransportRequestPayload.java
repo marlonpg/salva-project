@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+/** requesterPersonId is output only: the server links the requester to a person by name. */
 public record TransportRequestPayload(
 	Long id,
 	String status,
@@ -19,6 +20,8 @@ public record TransportRequestPayload(
 	BigDecimal tax,
 	BigDecimal extraCost,
 	List<TransportRequestTeamPayload> team,
-	List<TransportRequestMedicationPayload> medications
+	List<TransportRequestMedicationPayload> medications,
+	Long requesterPersonId,
+	List<TransportRequestPaymentPayload> payments
 ) {
 }

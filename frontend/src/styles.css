@@ -2477,3 +2477,126 @@ kbd {
     grid-column: 1 / -1;
   }
 }
+
+/* ============ People ============ */
+.person-cell,
+.contact-cell,
+.activity-cell {
+  white-space: normal !important;
+}
+
+.person-cell strong {
+  margin-right: 6px;
+}
+
+.person-cell small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin-top: 2px;
+}
+
+.contact-cell a,
+.contact-cell span,
+.activity-cell a,
+.activity-cell span,
+.activity-cell small {
+  display: block;
+}
+
+.contact-cell a,
+.activity-cell a {
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+
+.contact-cell a:hover,
+.activity-cell a:hover {
+  text-decoration: underline;
+}
+
+.activity-cell small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.pix-cell {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ============ Payments on the request form ============ */
+.pay-block > .field-hint {
+  display: block;
+}
+
+.pay-summary {
+  display: grid;
+  gap: 6px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.pay-summary b {
+  color: var(--text);
+}
+
+.pay-track {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.pay-track i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--ok);
+  transition: width 0.25s ease;
+}
+
+.pay-row {
+  display: grid;
+  grid-template-columns: 150px 140px 140px 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.pay-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 0.9rem;
+}
+
+.amount-cell .pay-chip {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pay-chip.pay-full { color: var(--ok); }
+.pay-chip.pay-partial { color: var(--warn); }
+
+@media (max-width: 759px) {
+  .pay-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pay-row input:not([type="date"]):last-of-type,
+  .pay-row .btn.danger {
+    grid-column: 1 / -1;
+  }
+  .amount-cell .pay-chip {
+    white-space: normal;
+  }
+}

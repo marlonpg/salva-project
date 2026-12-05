@@ -9,7 +9,8 @@ export const keys = {
   expenses: ["expenses"],
   loginRequests: ["login-requests"],
   statuses: ["statuses"],
-  medications: ["medications"]
+  medications: ["medications"],
+  people: ["people"]
 };
 
 /* ---------- Undoable deletes ---------- */
@@ -101,10 +102,11 @@ export function useSaveTransportRequest() {
       body: payload,
       fallbackError: "Falha ao salvar solicitação"
     }),
-    // stock depends on what requests used
+    // stock depends on what requests used; new names become people
     onSuccess: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: keys.requests }),
-      queryClient.invalidateQueries({ queryKey: keys.medications })
+      queryClient.invalidateQueries({ queryKey: keys.medications }),
+      queryClient.invalidateQueries({ queryKey: keys.people })
     ])
   });
 }
@@ -121,9 +123,44 @@ export function useImportSheet() {
       formData.append("file", file);
       return api("/import/sheet", { method: "POST", formData, fallbackError: "Falha ao importar arquivo" });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.requests })
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.requests }),
+      queryClient.invalidateQueries({ queryKey: keys.people })
+    ])
   });
 }
+
+/* ---------- People (requesters and team members) ---------- */
+
+const visiblePeople = hidePendingDeletes(keys.people);
+
+export function usePeople() {
+  return useQuery({
+    queryKey: keys.people,
+    queryFn: () => api("/people", { fallbackError: "Falha ao carregar pessoas" }),
+    select: visiblePeople
+  });
+}
+
+export function useSavePerson() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }) => api(id ? `/people/${id}` : "/people", {
+      method: id ? "PUT" : "POST",
+      body: payload,
+      fallbackError: "Falha ao salvar pessoa"
+    }),
+    // a rename/correction is copied onto the person's requests
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.people }),
+      queryClient.invalidateQueries({ queryKey: keys.requests })
+    ])
+  });
+}
+
+/** remove(person, { toast, message, errorMessage }) with a 6s undo window. */
+export const useUndoableDeletePerson = () =>
+  useUndoableDelete(keys.people, (id) => `/people/${id}`);
 
 /* ---------- Request statuses (managed in the app) ---------- */
 

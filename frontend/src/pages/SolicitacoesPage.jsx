@@ -3,15 +3,16 @@ import { useSearchParams } from "react-router-dom";
 import { DeleteIcon, EditIcon, MoreIcon } from "../components/icons";
 import SortTh from "../components/SortTh";
 import {
-  useImportSheet, useMedications, useSaveTransportRequest, useSession, useTransportRequests,
+  useImportSheet, useMedications, usePeople, useSaveTransportRequest, useSession, useTransportRequests,
   useUndoableDeleteTransportRequest
 } from "../hooks/queries";
 import { useClearFilters, useUrlSort, useUrlState } from "../hooks/useUrlState";
 import { documentWarning, formatDocument } from "../lib/documents";
 import { dateSortKey, formatDate, money, sortList } from "../lib/format";
-import { requestResult } from "../lib/finance";
-import { roleLabels, roleOptions } from "../lib/labels";
+import { openBalance, paidTotal, requestResult } from "../lib/finance";
+import { paymentMethodLabels, paymentMethodOptions, roleLabels, roleOptions } from "../lib/labels";
 import { expiryInfo, formatQty, medicationOptionLabel } from "../lib/medications";
+import { findPersonByName } from "../lib/people";
 import { kindFilter, kindFilterLabels, kindOptions, useStatusCatalog } from "../lib/statuses";
 import {
   AnimatedNumber, EmptyState, Modal, MoneyInput, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useRowFlash, useToast
@@ -23,6 +24,12 @@ const autoTax = (amount) => (amount === "" ? "" : (Number(amount) * TAX_RATE).to
 
 const emptyMember = () => ({ id: null, personName: "", role: "DRIVER", amount: "" });
 const emptyMedication = () => ({ medicationId: "", quantity: "" });
+
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const emptyPayment = (amount = "") => ({ paidOn: todayIso(), amount, method: "PIX", note: "" });
 
 const emptyForm = {
   id: "",
@@ -36,7 +43,8 @@ const emptyForm = {
   tax: "",
   extraCost: "",
   team: [emptyMember()],
-  medications: []
+  medications: [],
+  payments: []
 };
 
 function normalizeForm(row) {
@@ -59,7 +67,10 @@ function normalizeForm(row) {
           amount: member.amount ?? ""
         }))
       : [emptyMember()],
-    medications: (row?.medications || []).map((m) => ({ medicationId: String(m.medicationId), quantity: String(m.quantity) }))
+    medications: (row?.medications || []).map((m) => ({ medicationId: String(m.medicationId), quantity: String(m.quantity) })),
+    payments: (row?.payments || []).map((p) => ({
+      paidOn: p.paidOn ?? "", amount: p.amount ?? "", method: p.method ?? "PIX", note: p.note ?? ""
+    }))
   };
 }
 
@@ -84,7 +95,10 @@ function toPayload(form) {
       })),
     medications: form.medications
       .filter((m) => m.medicationId)
-      .map((m) => ({ medicationId: Number(m.medicationId), quantity: Number(m.quantity) }))
+      .map((m) => ({ medicationId: Number(m.medicationId), quantity: Number(m.quantity) })),
+    payments: form.payments
+      .filter((p) => p.amount !== "" && Number(p.amount) > 0)
+      .map((p) => ({ paidOn: p.paidOn, amount: Number(p.amount), method: p.method, note: p.note.trim() }))
   };
 }
 
@@ -100,6 +114,8 @@ export default function SolicitacoesPage() {
   const statuses = useStatusCatalog();
   const medicationsQuery = useMedications();
   const stock = medicationsQuery.data ?? [];
+  const peopleQuery = usePeople();
+  const people = peopleQuery.data ?? [];
   const { matches: statusMatches } = statuses;
   const rows = useMemo(
     () => (requestsQuery.data ?? []).map((row) => ({ ...row, result: requestResult(row) })),
@@ -226,33 +242,45 @@ export default function SolicitacoesPage() {
     return { ...current, amount, tax: taxWasAuto ? autoTax(amount) : current.tax };
   });
 
-  // Known requesters (latest data wins) for autocomplete and auto-filling their CPF/email.
-  const requesterDirectory = useMemo(() => {
-    const directory = new Map();
-    [...rows].sort((a, b) => dateSortKey(a.serviceDate).localeCompare(dateSortKey(b.serviceDate))).forEach((row) => {
-      const name = (row.requester || "").trim();
-      if (!name) return;
-      const previous = directory.get(name.toLowerCase()) || {};
-      directory.set(name.toLowerCase(), {
-        name,
-        idNumber: row.requesterIdNumber || previous.idNumber || "",
-        email: row.requesterEmail || previous.email || ""
-      });
-    });
-    return directory;
-  }, [rows]);
+  // The people directory feeds autocomplete and fills the requester's document/email.
+  const activePeople = useMemo(() => people.filter((p) => p.active), [people]);
 
   function updateRequester(value) {
-    const known = requesterDirectory.get(value.trim().toLowerCase());
+    const known = findPersonByName(people, value);
     setForm((current) => ({
       ...current,
       requester: value,
-      requesterIdNumber: current.requesterIdNumber || known?.idNumber || "",
+      requesterIdNumber: current.requesterIdNumber || known?.document || "",
       requesterEmail: current.requesterEmail || known?.email || ""
     }));
   }
 
+  const isNewPerson = (name) => peopleQuery.isSuccess && name.trim().length > 1 && !findPersonByName(people, name);
+
   const docWarning = documentWarning(form.requesterIdNumber);
+
+  /* ---------- payments received ---------- */
+
+  const formPaid = paidTotal(form);
+  const formOpen = openBalance(form);
+  const updatePayment = (index, field, value) => setForm((current) => ({
+    ...current,
+    payments: current.payments.map((p, i) => (i === index ? { ...p, [field]: value } : p))
+  }));
+  // a new payment line starts with today's date and whatever is still open
+  const addPayment = () => setForm((current) => ({
+    ...current,
+    payments: [...current.payments, emptyPayment(openBalance(current) > 0 ? openBalance(current).toFixed(2) : "")]
+  }));
+  const removePayment = (index) => setForm((current) => ({
+    ...current,
+    payments: current.payments.filter((_, i) => i !== index)
+  }));
+  const overpaid = Number(form.amount || 0) > 0 && formPaid > Number(form.amount) + 0.004;
+  // fully paid but the status still says payment is pending: offer the first "done" status
+  const doneStatus = statuses.active.find((s) => s.kind === "DONE");
+  const suggestDone = Number(form.amount || 0) > 0 && formOpen < 0.005 && form.payments.length > 0
+    && statuses.kind(form.status) === "PAYMENT_PENDING" && doneStatus;
 
   /* ---------- medications used ---------- */
 
@@ -500,7 +528,12 @@ export default function SolicitacoesPage() {
                       <span>{row.requesterEmail || "-"}</span>
                     </div>
                   </td>
-                  <td data-label="Valor" className="num">{money(row.amount)}</td>
+                  <td data-label="Valor" className="num amount-cell">
+                    {money(row.amount)}
+                    {row.payments?.length > 0 && (openBalance(row) > 0.004
+                      ? <small className="pay-chip pay-partial" title="Pagamentos registrados">recebido {money(paidTotal(row))} · falta {money(openBalance(row))}</small>
+                      : <small className="pay-chip pay-full" title="Pagamentos registrados">✓ recebido</small>)}
+                  </td>
                   <td data-label="Imposto" className="num">{money(row.tax)}</td>
                   <td data-label="Resultado" className={`num result-cell${row.result < 0 ? " negative" : ""}`} title="Valor − imposto − equipe − custos extras">
                     {money(row.result)}
@@ -554,11 +587,14 @@ export default function SolicitacoesPage() {
             Requerente
             <input
               value={form.requester}
-              list="known-requesters"
+              list="known-people"
               autoComplete="off"
               onChange={(event) => updateRequester(event.target.value)}
               required
             />
+            {isNewPerson(form.requester) && (
+              <small className="field-hint">Nome novo: será cadastrado em Pessoas ao salvar.</small>
+            )}
           </label>
 
           <div className="grid-2">
@@ -700,6 +736,62 @@ export default function SolicitacoesPage() {
             )}
           </div>
 
+          <div className="team-block pay-block">
+            <div className="team-header">
+              <h3>Pagamentos recebidos</h3>
+              <button className="btn btn-sm" type="button" onClick={addPayment}>+ Registrar pagamento</button>
+            </div>
+            {Number(form.amount || 0) > 0 && (
+              <div className="pay-summary" aria-live="polite">
+                <span className="pay-track" aria-hidden="true">
+                  <i style={{ width: `${Math.min(100, (formPaid / Number(form.amount)) * 100)}%` }} />
+                </span>
+                <span>
+                  Recebido <b>{money(formPaid)}</b> de {money(form.amount)}
+                  {formOpen > 0.004 ? <> · falta <b>{money(formOpen)}</b></> : form.payments.length > 0 && " · quitado ✓"}
+                </span>
+              </div>
+            )}
+            {form.payments.length > 0 && (
+              <div className="team-rows">
+                {form.payments.map((payment, index) => (
+                  <div className="pay-row" key={index}>
+                    <input
+                      type="date"
+                      aria-label="Data do pagamento"
+                      value={payment.paidOn}
+                      onChange={(e) => updatePayment(index, "paidOn", e.target.value)}
+                      required
+                    />
+                    <MoneyInput aria-label="Valor recebido" value={payment.amount} onChange={(value) => updatePayment(index, "amount", value)} required />
+                    <select aria-label="Forma de pagamento" value={payment.method} onChange={(e) => updatePayment(index, "method", e.target.value)}>
+                      {paymentMethodOptions.map((m) => <option key={m} value={m}>{paymentMethodLabels[m]}</option>)}
+                    </select>
+                    <input
+                      aria-label="Observação do pagamento"
+                      placeholder="Obs. (opcional)"
+                      value={payment.note}
+                      onChange={(e) => updatePayment(index, "note", e.target.value)}
+                      maxLength={500}
+                    />
+                    <button className="btn danger" type="button" onClick={() => removePayment(index)}>Remover</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {overpaid && (
+              <small className="field-hint field-warn" role="alert">Os pagamentos passam do valor do serviço ({money(form.amount)}).</small>
+            )}
+            {suggestDone && (
+              <div className="pay-suggest">
+                <span>Valor recebido por completo, mas o status ainda é “{statuses.label(form.status)}”.</span>
+                <button type="button" className="btn btn-sm" onClick={() => updateForm("status", doneStatus.code)}>
+                  Mudar para “{doneStatus.label}”
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="form-actions">
             <span className={`form-result${formResult < 0 ? " negative" : ""}`} aria-live="polite">
               Resultado <b>{money(formResult)}</b>
@@ -714,11 +806,8 @@ export default function SolicitacoesPage() {
 
       {discard.dialog}
 
-      <datalist id="known-requesters">
-        {[...requesterDirectory.values()].map((r) => <option key={r.name} value={r.name} />)}
-      </datalist>
       <datalist id="known-people">
-        {memberOptions.map((name) => <option key={name} value={name} />)}
+        {activePeople.map((p) => <option key={p.id} value={p.name} />)}
       </datalist>
     </>
   );

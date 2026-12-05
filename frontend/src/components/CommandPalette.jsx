@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { useExpenses, useMedications, useSession, useTransportRequests } from "../hooks/queries";
+import { useExpenses, useMedications, usePeople, useSession, useTransportRequests } from "../hooks/queries";
 import { formatDate, money } from "../lib/format";
 
 const normalize = (text) => String(text || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -11,6 +11,7 @@ const pages = [
   { label: "Solicitações", to: "/solicitacoes", keywords: "transportes servicos" },
   { label: "Despesas", to: "/despesas", keywords: "gastos contas" },
   { label: "Estoque de medicamentos", to: "/estoque", keywords: "remedios medicacao lotes validade" },
+  { label: "Pessoas", to: "/pessoas", keywords: "equipe requerentes clientes contatos pix telefone" },
   { label: "Status", to: "/status", keywords: "situacao etapas" },
   { label: "Admin", to: "/admin", keywords: "acessos backups usuarios", adminOnly: true }
 ];
@@ -18,7 +19,8 @@ const pages = [
 const actions = [
   { label: "Nova solicitação", to: "/solicitacoes?novo=1", keywords: "criar adicionar transporte" },
   { label: "Nova despesa", to: "/despesas?novo=1", keywords: "criar adicionar gasto" },
-  { label: "Novo medicamento", to: "/estoque?novo=1", keywords: "criar adicionar remedio estoque lote" }
+  { label: "Novo medicamento", to: "/estoque?novo=1", keywords: "criar adicionar remedio estoque lote" },
+  { label: "Nova pessoa", to: "/pessoas?novo=1", keywords: "criar adicionar equipe requerente cliente contato" }
 ];
 
 function Palette({ onClose }) {
@@ -27,6 +29,7 @@ function Palette({ onClose }) {
   const { data: requests = [] } = useTransportRequests();
   const { data: expenses = [] } = useExpenses();
   const { data: medications = [] } = useMedications();
+  const { data: people = [] } = usePeople();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
@@ -71,10 +74,18 @@ function Palette({ onClose }) {
           title: m.name, detail: [m.batchNumber && `lote ${m.batchNumber}`, `disp. ${Number(m.availableQuantity)} ${m.unit}`].filter(Boolean).join(" · "),
           to: `/estoque?q=${encodeURIComponent(m.name)}`
         }));
-      groups.push(...requestItems, ...medicationItems, ...expenseItems);
+      const peopleItems = people
+        .filter((p) => matches(p.name, p.document, p.email, p.phone))
+        .slice(0, 4)
+        .map((p) => ({
+          key: `p${p.id}`, group: "Pessoas", icon: "●",
+          title: p.name, detail: [p.phone, p.email, !p.active && "desativada"].filter(Boolean).join(" · ") || undefined,
+          to: `/pessoas?editar=${p.id}&filtro=ALL`
+        }));
+      groups.push(...requestItems, ...peopleItems, ...medicationItems, ...expenseItems);
     }
     return groups;
-  }, [query, requests, expenses, medications, user?.admin]);
+  }, [query, requests, expenses, medications, people, user?.admin]);
 
   useEffect(() => { setActive(0); }, [query]);
   useEffect(() => {
@@ -101,7 +112,7 @@ function Palette({ onClose }) {
         <input
           ref={inputRef}
           className="palette-input"
-          placeholder="Buscar solicitações, despesas, páginas…"
+          placeholder="Buscar solicitações, pessoas, despesas, páginas…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}

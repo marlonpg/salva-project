@@ -10,6 +10,10 @@ export const teamTotal = (request) => (request.team || []).reduce((sum, member) 
 export const requestResult = (request) =>
   num(request.amount) - num(request.tax) - num(request.extraCost) - teamTotal(request);
 
+/** Money received so far for a request, and what is still open. */
+export const paidTotal = (request) => (request.payments || []).reduce((sum, p) => sum + num(p.amount), 0);
+export const openBalance = (request) => Math.max(0, num(request.amount) - paidTotal(request));
+
 /** "YYYY-MM" for a date value, or "" when missing. */
 export const monthKey = (date) => dateSortKey(date).slice(0, 7);
 

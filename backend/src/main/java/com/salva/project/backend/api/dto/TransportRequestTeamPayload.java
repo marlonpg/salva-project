@@ -5,10 +5,12 @@ import java.util.UUID;
 
 import com.salva.project.backend.domain.Role;
 
+/** personId is output only: the server links the line to a person by name. */
 public record TransportRequestTeamPayload(
 	UUID id,
 	String personName,
 	Role role,
-	BigDecimal amount
+	BigDecimal amount,
+	Long personId
 ) {
 }

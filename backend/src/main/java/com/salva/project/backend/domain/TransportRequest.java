@@ -11,10 +11,14 @@ import org.hibernate.annotations.BatchSize;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -36,6 +40,11 @@ public class TransportRequest {
 
 	@Column(nullable = false)
 	private String requester;
+
+	/** The directory entry; `requester`/`requesterIdNumber`/`requesterEmail` keep a copy of its details. */
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "requester_person_id")
+	private Person requesterPerson;
 
 	@Column(name = "requester_id_number", nullable = false, length = 64)
 	private String requesterIdNumber;
@@ -68,6 +77,11 @@ public class TransportRequest {
 	@OneToMany(mappedBy = "transportRequest", cascade = CascadeType.ALL, orphanRemoval = true)
 	@BatchSize(size = 200)
 	private List<TransportRequestMedication> medications = new ArrayList<>();
+
+	@OneToMany(mappedBy = "transportRequest", cascade = CascadeType.ALL, orphanRemoval = true)
+	@BatchSize(size = 200)
+	@OrderBy("paidOn ASC")
+	private List<TransportRequestPayment> payments = new ArrayList<>();
 
 	@PrePersist
 	void onCreate() {
@@ -196,6 +210,29 @@ public class TransportRequest {
 	public void addTeamMember(TransportRequestTeam member) {
 		member.setTransportRequest(this);
 		this.team.add(member);
+	}
+
+	public Person getRequesterPerson() {
+		return requesterPerson;
+	}
+
+	public void setRequesterPerson(Person requesterPerson) {
+		this.requesterPerson = requesterPerson;
+	}
+
+	public List<TransportRequestPayment> getPayments() {
+		return payments;
+	}
+
+	public void setPayments(List<TransportRequestPayment> payments) {
+		this.payments.clear();
+		if (payments == null) {
+			return;
+		}
+		for (TransportRequestPayment payment : payments) {
+			payment.setTransportRequest(this);
+			this.payments.add(payment);
+		}
 	}
 
 	public List<TransportRequestMedication> getMedications() {

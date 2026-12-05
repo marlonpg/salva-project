@@ -3,7 +3,7 @@ import { useLogout, useSession } from "../hooks/queries";
 import { session } from "../lib/api";
 import { useRowMenuDismiss } from "../ui";
 import { useCommandPalette } from "./CommandPalette";
-import { DashboardIcon, LogoutIcon, MoreIcon, PillIcon, RouteIcon, SearchIcon, ShieldIcon, TagIcon, WalletIcon } from "./icons";
+import { DashboardIcon, LogoutIcon, MoreIcon, PeopleIcon, PillIcon, RouteIcon, SearchIcon, ShieldIcon, TagIcon, WalletIcon } from "./icons";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -16,6 +16,8 @@ const pages = [
     title: "Despesas", subtitle: "Gerencie todas as despesas do negócio." },
   { to: "/estoque", label: "Estoque", icon: PillIcon,
     title: "Estoque de medicamentos", subtitle: "Lotes, validades e onde cada medicamento foi usado." },
+  { to: "/pessoas", label: "Pessoas", icon: PeopleIcon, secondary: true,
+    title: "Pessoas", subtitle: "Requerentes e equipe: contatos, Pix e histórico." },
   { to: "/status", label: "Status", icon: TagIcon, secondary: true,
     title: "Status", subtitle: "Crie e organize os status das solicitações." },
   { to: "/admin", label: "Admin", icon: ShieldIcon, adminOnly: true, secondary: true,

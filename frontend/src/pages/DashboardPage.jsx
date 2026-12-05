@@ -5,7 +5,7 @@ import { useExpenses, useLoginRequests, useMedications, useSession, useTransport
 import { expiryInfo } from "../lib/medications";
 import { useUrlState } from "../hooks/useUrlState";
 import {
-  currentMonthKey, monthKey, monthLabel, monthRange, percentChange, shiftMonth, summarizeMonth
+  currentMonthKey, monthKey, monthLabel, monthRange, openBalance, percentChange, shiftMonth, summarizeMonth
 } from "../lib/finance";
 import { money } from "../lib/format";
 import { kindFilter, useStatusCatalog } from "../lib/statuses";
@@ -69,7 +69,9 @@ export default function DashboardPage() {
     const expiringMeds = (medicationsQuery.data ?? []).filter((m) =>
       Number(m.availableQuantity) > 0 && ["expired", "soon"].includes(expiryInfo(m.expiryDate).state));
     return [
-      { key: "pay", label: "Pagamentos a receber", count: paymentPending.length, amount: sumAmount(paymentPending, "amount"),
+      // what is still open: value minus payments already registered
+      { key: "pay", label: "Pagamentos a receber", count: paymentPending.length,
+        amount: paymentPending.reduce((s, r) => s + openBalance(r), 0),
         to: `/solicitacoes?status=${kindFilter("PAYMENT_PENDING")}`, tone: "warn" },
       { key: "nf", label: "Notas fiscais pendentes", count: nfPending.length, amount: sumAmount(nfPending, "amount"),
         to: `/solicitacoes?status=${kindFilter("NF_PENDING")}`, tone: "warn" },

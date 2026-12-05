@@ -29,4 +29,15 @@ export const expenseTypes = ["UNICO", "MENSAL", "ANUAL"];
 
 export const typeLabels = { UNICO: "Único", MENSAL: "Mensal", ANUAL: "Anual" };
 
+export const paymentMethodOptions = ["PIX", "TRANSFER", "CASH", "CARD", "BOLETO", "OTHER"];
+
+export const paymentMethodLabels = {
+  PIX: "Pix",
+  TRANSFER: "Transferência",
+  CASH: "Dinheiro",
+  CARD: "Cartão",
+  BOLETO: "Boleto",
+  OTHER: "Outro"
+};
+
 export const loginStatusLabels = { PENDING: "Pendente", APPROVED: "Aprovado", REJECTED: "Rejeitado" };

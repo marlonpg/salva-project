@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.salva.project.backend.api.dto.SheetImportResultPayload;
+import com.salva.project.backend.domain.Person;
 import com.salva.project.backend.domain.RequestStatus;
 import com.salva.project.backend.domain.Role;
 import com.salva.project.backend.domain.TransportRequest;
@@ -33,15 +34,34 @@ public class SheetImportService {
 	private final TransportRequestRepository requestRepository;
 	private final TransportRequestImportedRepository importedRepository;
 	private final RequestStatusService statusService;
+	private final PersonService personService;
 
 	public SheetImportService(
 		TransportRequestRepository requestRepository,
 		TransportRequestImportedRepository importedRepository,
-		RequestStatusService statusService
+		RequestStatusService statusService,
+		PersonService personService
 	) {
 		this.requestRepository = requestRepository;
 		this.importedRepository = importedRepository;
 		this.statusService = statusService;
+		this.personService = personService;
+	}
+
+	/** Links the requester and team lines to directory entries (created when new). */
+	private void linkPeople(TransportRequest request) {
+		Person requester = personService.resolve(request.getRequester(), null, null);
+		if (requester != null) {
+			request.setRequesterPerson(requester);
+			request.setRequester(requester.getName());
+		}
+		for (TransportRequestTeam member : request.getTeam()) {
+			Person person = personService.resolve(member.getPersonName(), null, null);
+			if (person != null) {
+				member.setPerson(person);
+				member.setPersonName(person.getName());
+			}
+		}
 	}
 
 	@Transactional
@@ -85,6 +105,7 @@ public class SheetImportService {
 								+ "\". Ligue esse valor a um status na página Status e corrija a linha.");
 						}
 					}
+					linkPeople(request);
 					TransportRequest savedRequest = requestRepository.save(request);
 
 					TransportRequestImported imported_record = createTransportRequestImported(record, importNumber, savedRequest);
