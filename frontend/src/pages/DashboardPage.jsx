@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import MonthlyChart from "../components/MonthlyChart";
 import { useExpenses, useLoginRequests, useMedications, useSession, useTransportRequests } from "../hooks/queries";
 import { expiryInfo } from "../lib/medications";
+import { usePermissions } from "../lib/permissions";
 import { useUrlState } from "../hooks/useUrlState";
 import {
   currentMonthKey, monthKey, monthLabel, monthRange, openBalance, percentChange, shiftMonth, summarizeMonth
@@ -41,7 +42,8 @@ export default function DashboardPage() {
   const { data: user } = useSession();
   const requestsQuery = useTransportRequests();
   const expensesQuery = useExpenses();
-  const loginRequestsQuery = useLoginRequests({ enabled: Boolean(user?.admin) });
+  const { can } = usePermissions();
+  const loginRequestsQuery = useLoginRequests({ enabled: can("USERS_MANAGE") });
   const { kind: statusKind } = useStatusCatalog();
   const medicationsQuery = useMedications();
   const [selected, setSelected] = useUrlState("mes", currentMonthKey());
@@ -81,11 +83,11 @@ export default function DashboardPage() {
         to: "/despesas?pago=NAO", tone: "warn" },
       { key: "meds", label: "Medicamentos vencidos ou vencendo", count: expiringMeds.length,
         to: "/estoque?filtro=VENCENDO", tone: "warn" },
-      ...(user?.admin
+      ...(can("USERS_MANAGE")
         ? [{ key: "access", label: "Pedidos de acesso", count: pendingAccess.length, to: "/admin", tone: "info" }]
         : [])
     ];
-  }, [requests, expenses, loginRequestsQuery.data, medicationsQuery.data, user?.admin, statusKind]);
+  }, [requests, expenses, loginRequestsQuery.data, medicationsQuery.data, can, statusKind]);
   const openItems = attention.filter((item) => item.count > 0);
 
   const teamPayouts = useMemo(() => {

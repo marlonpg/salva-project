@@ -801,3 +801,184 @@ databaseChangeLog:
             columns:
               - column:
                   name: transport_request_id
+
+  - changeSet:
+      id: 014-create-users-roles-permissions
+      author: salva
+      comment: >
+        Login accounts with a role (permission template) plus per-user exceptions. Existing approved
+        logins become accounts on the default role (Cliente, no access) until an admin assigns one;
+        the server admins (app.admin.emails) are set to Admin at startup.
+      changes:
+        - createTable:
+            tableName: app_role
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_app_role
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(80)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_app_role_name
+              - column:
+                  name: description
+                  type: VARCHAR(300)
+              - column:
+                  name: system_role
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: default_role
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: app_role_permission
+            columns:
+              - column:
+                  name: role_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: permission
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: app_role_permission
+            columnNames: role_id, permission
+            constraintName: pk_app_role_permission
+        - addForeignKeyConstraint:
+            baseTableName: app_role_permission
+            baseColumnNames: role_id
+            referencedTableName: app_role
+            referencedColumnNames: id
+            constraintName: fk_role_permission_role
+            onDelete: CASCADE
+        - createTable:
+            tableName: app_user
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_app_user
+                    nullable: false
+              - column:
+                  name: email
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_app_user_email
+              - column:
+                  name: role_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_login_at
+                  type: TIMESTAMP WITH TIME ZONE
+        # a role in use cannot be deleted (RESTRICT)
+        - addForeignKeyConstraint:
+            baseTableName: app_user
+            baseColumnNames: role_id
+            referencedTableName: app_role
+            referencedColumnNames: id
+            constraintName: fk_app_user_role
+        - createTable:
+            tableName: app_user_permission
+            columns:
+              - column:
+                  name: user_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: permission
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: granted
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: app_user_permission
+            columnNames: user_id, permission
+            constraintName: pk_app_user_permission
+        - addForeignKeyConstraint:
+            baseTableName: app_user_permission
+            baseColumnNames: user_id
+            referencedTableName: app_user
+            referencedColumnNames: id
+            constraintName: fk_user_permission_user
+            onDelete: CASCADE
+        - sql:
+            sql: >
+              INSERT INTO app_role (name, description, system_role, default_role) VALUES
+              ('Admin', 'Todas as permissões, sempre.', TRUE, FALSE),
+              ('Equipe', 'Acesso completo ao dia a dia, sem a administração.', FALSE, FALSE),
+              ('Veterinário', 'Vê as solicitações e o estoque.', FALSE, FALSE),
+              ('Motorista', 'Vê as solicitações.', FALSE, FALSE),
+              ('Cliente', 'Sem acesso por enquanto (padrão para novos logins).', FALSE, TRUE)
+        - sql:
+            sql: >
+              INSERT INTO app_role_permission (role_id, permission)
+              SELECT r.id, p.perm FROM app_role r JOIN (VALUES
+                ('DASHBOARD_VIEW'), ('REQUESTS_VIEW'), ('REQUESTS_EDIT'), ('EXPENSES_VIEW'), ('EXPENSES_EDIT'),
+                ('STOCK_VIEW'), ('STOCK_EDIT'), ('PEOPLE_VIEW'), ('PEOPLE_EDIT'), ('STATUSES_EDIT')
+              ) AS p(perm) ON r.name = 'Equipe'
+        - sql:
+            sql: >
+              INSERT INTO app_role_permission (role_id, permission)
+              SELECT r.id, p.perm FROM app_role r JOIN (VALUES ('REQUESTS_VIEW'), ('STOCK_VIEW')) AS p(perm)
+              ON r.name = 'Veterinário'
+        - sql:
+            sql: >
+              INSERT INTO app_role_permission (role_id, permission)
+              SELECT r.id, 'REQUESTS_VIEW' FROM app_role r WHERE r.name = 'Motorista'
+        - sql:
+            sql: >
+              INSERT INTO app_user (email, role_id)
+              SELECT DISTINCT LOWER(TRIM(l.email)), (SELECT id FROM app_role WHERE default_role = TRUE)
+              FROM login_request l WHERE l.status = 'APPROVED'

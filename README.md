@@ -9,6 +9,39 @@ Project with a Spring Boot backend (API + H2 + Liquibase) and a React frontend t
 - frontend: React + Vite application, now also the single PWA source
 - frontend/pwa: legacy static PWA kept only as reference during migration
 
+## Run on the office laptop (available to everyone on the Wi-Fi)
+
+Double-click **`start-salva.bat`**. It:
+
+1. starts Docker Desktop if needed,
+2. checks `.env` (creates one with a new secret if missing),
+3. finds the laptop's Wi-Fi IP and makes sure the HTTPS certificate covers it (mkcert if installed, otherwise self-signed),
+4. opens ports 5443/5500 in the Windows firewall for private networks (asks for admin once),
+5. starts the containers, waits until the app answers, and prints the address to share, e.g. `https://192.168.1.32:5443`.
+
+Login links in emails use that address too. `stop-salva.bat` stops the app (data is kept).
+
+Options (`start-salva.bat <option>`):
+
+| Option | What it does |
+|---|---|
+| `-NoBuild` | Start without rebuilding (faster, used by autostart) |
+| `-InstallAutostart` | Start Salva whenever this Windows user logs in |
+| `-ImportBackup backups\salva-backup-....zip` | Load a backup into the database first (when moving to a new computer) |
+| `-SkipFirewall` | Don't touch the firewall |
+
+### First-time setup on a new laptop
+
+1. Install Docker Desktop and Git, open Docker once; in its settings enable **Start Docker Desktop when you sign in**.
+2. Optional but recommended: `winget install FiloSottile.mkcert` (trusted certificate, no browser warnings).
+3. Clone the repository, then copy from the old computer: the `.env` file and the newest file in `backups/`.
+4. Run `start-salva.bat -ImportBackup backups\<newest backup>.zip -InstallAutostart`.
+5. In Windows: set the Wi-Fi network to **Private**, and set the laptop to never sleep while plugged in.
+6. Ask for a fixed IP for the laptop on the router (DHCP reservation), so the address never changes.
+7. On each phone, install the mkcert root certificate once (see below), or accept the warning if self-signed.
+
+The containers restart by themselves after a reboot once Docker Desktop is running.
+
 ## Start full stack
 
 In the project root:

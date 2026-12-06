@@ -2600,3 +2600,157 @@ kbd {
     white-space: normal;
   }
 }
+
+/* ============ Users & permissions ============ */
+.sidebar-email small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--accent-strong);
+}
+
+.form-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: inherit;
+}
+
+.form-fieldset:disabled input,
+.form-fieldset:disabled select,
+.form-fieldset:disabled textarea {
+  opacity: 0.85;
+  cursor: default;
+}
+
+.modal-card.modal-wide {
+  width: min(760px, 100%);
+}
+
+.page-tabs {
+  margin-bottom: 14px;
+}
+
+.tab-intro {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.tab-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.tab-toolbar .tab-intro {
+  margin: 0;
+}
+
+.summary-cell {
+  white-space: normal !important;
+  min-width: 220px;
+  font-size: 0.88rem;
+}
+
+.perm-custom-note {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.76rem;
+  color: var(--warn);
+  font-weight: 600;
+}
+
+tr.row-inactive td {
+  opacity: 0.6;
+}
+
+.perm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.perm-header h3 {
+  margin: 0;
+}
+
+.perm-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.perm-grid th,
+.perm-grid td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.perm-grid thead th {
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.perm-grid tbody th {
+  font-weight: 600;
+}
+
+.perm-grid tbody th small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.perm-grid tr.perm-admin:first-of-type th,
+.perm-grid tr.perm-admin {
+  background: var(--panel-2);
+}
+
+.perm-grid .perm-cell {
+  width: 80px;
+  text-align: center;
+}
+
+.perm-na {
+  color: var(--muted);
+}
+
+.perm-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.perm-check input {
+  width: 18px;
+  height: 18px;
+}
+
+.perm-dot {
+  color: var(--warn);
+  font-size: 0.7rem;
+}
+
+.no-access {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-bottom: 24px;
+}
+
+@media (max-width: 759px) {
+  .perm-grid .perm-cell {
+    width: 56px;
+  }
+}

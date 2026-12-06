@@ -8,6 +8,7 @@ import { expiryInfo, formatQty, unitOptions } from "../lib/medications";
 import {
   AnimatedNumber, EmptyState, Modal, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useRowFlash, useToast
 } from "../ui";
+import { usePermissions } from "../lib/permissions";
 
 const emptyForm = {
   id: null,
@@ -56,6 +57,7 @@ const filters = {
 };
 
 export default function EstoquePage() {
+  const canEdit = usePermissions().can("STOCK_EDIT");
   const toast = useToast();
   const medicationsQuery = useMedications();
   const medications = medicationsQuery.data ?? [];
@@ -103,7 +105,7 @@ export default function EstoquePage() {
   const novoParam = searchParams.get("novo");
   useEffect(() => {
     if (!novoParam) return;
-    openForm(emptyForm);
+    if (canEdit) openForm(emptyForm);
     setSearchParams((params) => { params.delete("novo"); return params; }, { replace: true });
   }, [novoParam]);
 
@@ -163,7 +165,7 @@ export default function EstoquePage() {
         <select aria-label="Filtro" value={filter} onChange={(e) => setFilter(e.target.value)}>
           {Object.entries(filters).map(([key, f]) => <option key={key} value={key}>{f.label}</option>)}
         </select>
-        <button className="btn btn-primary" type="button" onClick={() => openForm(emptyForm)}>+ Novo medicamento</button>
+        {canEdit && <button className="btn btn-primary" type="button" onClick={() => openForm(emptyForm)}>+ Novo medicamento</button>}
       </section>
 
       {hasFilters && (
@@ -242,6 +244,7 @@ export default function EstoquePage() {
                         {med.purchasePlace && <small>{med.purchasePlace}</small>}
                       </td>
                       <td className="actions-cell">
+                        {canEdit && (
                         <details className="row-menu">
                           <summary className="btn icon-btn menu-trigger" aria-label={`Mais ações para ${med.name}`} title="Mais ações">
                             <MoreIcon />
@@ -261,6 +264,7 @@ export default function EstoquePage() {
                             </button>
                           </div>
                         </details>
+                        )}
                       </td>
                     </tr>
                     <tr className="usage-row">

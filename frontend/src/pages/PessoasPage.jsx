@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { DeleteIcon, EditIcon, MoreIcon, PowerIcon } from "../components/icons";
-import { usePeople, useSavePerson, useTransportRequests, useUndoableDeletePerson } from "../hooks/queries";
+import { usePeople, useSavePerson, useTransportRequests, useUndoableDeletePerson, useUsers } from "../hooks/queries";
 import { useClearFilters, useUrlState } from "../hooks/useUrlState";
 import { documentWarning, formatDocument } from "../lib/documents";
 import { formatDate, money } from "../lib/format";
@@ -9,6 +9,7 @@ import { activityByPerson, formatPhone, whatsappLink } from "../lib/people";
 import {
   AnimatedNumber, EmptyState, Modal, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useRowFlash, useToast
 } from "../ui";
+import { usePermissions } from "../lib/permissions";
 
 const emptyForm = { id: null, name: "", document: "", email: "", phone: "", pixKey: "", notes: "", active: true };
 
@@ -45,9 +46,12 @@ const filters = {
 };
 
 export default function PessoasPage() {
+  const { can, canAny } = usePermissions();
+  const canEdit = can("PEOPLE_EDIT");
   const toast = useToast();
   const peopleQuery = usePeople();
-  const requestsQuery = useTransportRequests();
+  // activity comes from the requests, only for users allowed to see them
+  const requestsQuery = useTransportRequests({ enabled: canAny("REQUESTS_VIEW", "DASHBOARD_VIEW") });
   const people = peopleQuery.data ?? [];
   const saveMutation = useSavePerson();
   const removePerson = useUndoableDeletePerson();
@@ -63,6 +67,13 @@ export default function PessoasPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [initialForm, setInitialForm] = useState(emptyForm);
+
+  // logins are linked by email; only user managers can see them
+  const usersQuery = useUsers({ enabled: can("USERS_MANAGE") });
+  const loginByEmail = useMemo(
+    () => new Map((usersQuery.data ?? []).map((u) => [u.email.toLowerCase(), u])),
+    [usersQuery.data]
+  );
 
   const activity = useMemo(() => activityByPerson(people, requestsQuery.data ?? []), [people, requestsQuery.data]);
   const activityOf = (p) => activity.get(p.id) || emptyActivity;
@@ -96,9 +107,9 @@ export default function PessoasPage() {
   useEffect(() => {
     if (!novoParam && !editarParam) return;
     if (editarParam && !peopleQuery.isSuccess) return;
-    if (novoParam) openForm(emptyForm);
+    if (novoParam && canEdit) openForm(emptyForm);
     const person = editarParam && people.find((p) => String(p.id) === editarParam);
-    if (person) openForm(toForm(person));
+    if (person && canEdit) openForm(toForm(person));
     setSearchParams((params) => { params.delete("novo"); params.delete("editar"); return params; }, { replace: true });
   }, [novoParam, editarParam, peopleQuery.isSuccess]);
 
@@ -150,7 +161,7 @@ export default function PessoasPage() {
         <select aria-label="Filtro" value={filter} onChange={(e) => setFilter(e.target.value)}>
           {Object.entries(filters).map(([key, f]) => <option key={key} value={key}>{f.label}</option>)}
         </select>
-        <button className="btn btn-primary" type="button" onClick={() => openForm(emptyForm)}>+ Nova pessoa</button>
+        {canEdit && <button className="btn btn-primary" type="button" onClick={() => openForm(emptyForm)}>+ Nova pessoa</button>}
       </section>
 
       {hasFilters && (
@@ -203,6 +214,9 @@ export default function PessoasPage() {
                     <td data-label="Nome" className="person-cell">
                       <strong>{p.name}</strong>
                       {!p.active && <StatusTag status="inactive" label="Desativada" tone="neutral" />}
+                      {p.email && loginByEmail.has(p.email.toLowerCase()) && (
+                        <StatusTag status="login" label={`Login · ${loginByEmail.get(p.email.toLowerCase()).roleName}`} tone="info" />
+                      )}
                       {p.notes && <small>{p.notes}</small>}
                     </td>
                     <td data-label="Contato" className="contact-cell">
@@ -226,6 +240,7 @@ export default function PessoasPage() {
                     </td>
                     <td data-label="Recebido na equipe" className="num">{a.asTeam ? money(a.earned) : "-"}</td>
                     <td className="actions-cell">
+                      {canEdit && (
                       <details className="row-menu">
                         <summary className="btn icon-btn menu-trigger" aria-label={`Mais ações para ${p.name}`} title="Mais ações">
                           <MoreIcon />
@@ -248,6 +263,7 @@ export default function PessoasPage() {
                           </button>
                         </div>
                       </details>
+                      )}
                     </td>
                   </tr>
                 );

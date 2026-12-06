@@ -1,35 +1,39 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { useExpenses, useMedications, usePeople, useSession, useTransportRequests } from "../hooks/queries";
+import { useExpenses, useMedications, usePeople, useTransportRequests } from "../hooks/queries";
 import { formatDate, money } from "../lib/format";
+import { pageAllowed, pages } from "../lib/pages";
+import { usePermissions } from "../lib/permissions";
 
 const normalize = (text) => String(text || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-const pages = [
-  { label: "Painel", to: "/painel", keywords: "dashboard inicio lucro" },
-  { label: "Solicitações", to: "/solicitacoes", keywords: "transportes servicos" },
-  { label: "Despesas", to: "/despesas", keywords: "gastos contas" },
-  { label: "Estoque de medicamentos", to: "/estoque", keywords: "remedios medicacao lotes validade" },
-  { label: "Pessoas", to: "/pessoas", keywords: "equipe requerentes clientes contatos pix telefone" },
-  { label: "Status", to: "/status", keywords: "situacao etapas" },
-  { label: "Admin", to: "/admin", keywords: "acessos backups usuarios", adminOnly: true }
-];
+const pageKeywords = {
+  "/painel": "dashboard inicio lucro",
+  "/solicitacoes": "transportes servicos",
+  "/despesas": "gastos contas",
+  "/estoque": "remedios medicacao lotes validade medicamentos",
+  "/pessoas": "equipe requerentes clientes contatos pix telefone",
+  "/status": "situacao etapas",
+  "/usuarios": "acessos permissoes perfis logins",
+  "/admin": "acessos backups"
+};
 
 const actions = [
-  { label: "Nova solicitação", to: "/solicitacoes?novo=1", keywords: "criar adicionar transporte" },
-  { label: "Nova despesa", to: "/despesas?novo=1", keywords: "criar adicionar gasto" },
-  { label: "Novo medicamento", to: "/estoque?novo=1", keywords: "criar adicionar remedio estoque lote" },
-  { label: "Nova pessoa", to: "/pessoas?novo=1", keywords: "criar adicionar equipe requerente cliente contato" }
+  { label: "Nova solicitação", to: "/solicitacoes?novo=1", perm: "REQUESTS_EDIT", keywords: "criar adicionar transporte" },
+  { label: "Nova despesa", to: "/despesas?novo=1", perm: "EXPENSES_EDIT", keywords: "criar adicionar gasto" },
+  { label: "Novo medicamento", to: "/estoque?novo=1", perm: "STOCK_EDIT", keywords: "criar adicionar remedio estoque lote" },
+  { label: "Nova pessoa", to: "/pessoas?novo=1", perm: "PEOPLE_EDIT", keywords: "criar adicionar equipe requerente cliente contato" }
 ];
 
 function Palette({ onClose }) {
   const navigate = useNavigate();
-  const { data: user } = useSession();
-  const { data: requests = [] } = useTransportRequests();
-  const { data: expenses = [] } = useExpenses();
-  const { data: medications = [] } = useMedications();
-  const { data: people = [] } = usePeople();
+  // only search what this user may open (the server refuses the rest anyway)
+  const { can } = usePermissions();
+  const { data: requests = [] } = useTransportRequests({ enabled: can("REQUESTS_VIEW") });
+  const { data: expenses = [] } = useExpenses({ enabled: can("EXPENSES_VIEW") });
+  const { data: medications = [] } = useMedications({ enabled: can("STOCK_VIEW") });
+  const { data: people = [] } = usePeople({ enabled: can("PEOPLE_VIEW") });
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
@@ -42,10 +46,10 @@ function Palette({ onClose }) {
     const matches = (...fields) => !q || fields.some((f) => normalize(f).includes(q));
     const groups = [];
 
-    const actionItems = actions.filter((a) => matches(a.label, a.keywords))
+    const actionItems = actions.filter((a) => can(a.perm) && matches(a.label, a.keywords))
       .map((a) => ({ key: a.to, group: "Ações", title: a.label, to: a.to, icon: "+" }));
-    const pageItems = pages.filter((p) => (!p.adminOnly || user?.admin) && matches(p.label, p.keywords))
-      .map((p) => ({ key: p.to, group: "Ir para", title: p.label, to: p.to, icon: "›" }));
+    const pageItems = pages.filter((p) => pageAllowed(p, can) && matches(p.label, p.title, pageKeywords[p.to]))
+      .map((p) => ({ key: p.to, group: "Ir para", title: p.title, to: p.to, icon: "›" }));
     groups.push(...actionItems, ...pageItems);
 
     if (q.length >= 2) {
@@ -85,7 +89,7 @@ function Palette({ onClose }) {
       groups.push(...requestItems, ...peopleItems, ...medicationItems, ...expenseItems);
     }
     return groups;
-  }, [query, requests, expenses, medications, people, user?.admin]);
+  }, [query, requests, expenses, medications, people, can]);
 
   useEffect(() => { setActive(0); }, [query]);
   useEffect(() => {

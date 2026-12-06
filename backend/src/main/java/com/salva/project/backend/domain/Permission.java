@@ -1,0 +1,32 @@
+package com.salva.project.backend.domain;
+
+/**
+ * What a user may do. Roles hold a set of these; users can have exceptions on top of their role.
+ * An *_EDIT permission always includes the matching *_VIEW.
+ */
+public enum Permission {
+	DASHBOARD_VIEW,
+	REQUESTS_VIEW,
+	REQUESTS_EDIT,
+	EXPENSES_VIEW,
+	EXPENSES_EDIT,
+	STOCK_VIEW,
+	STOCK_EDIT,
+	PEOPLE_VIEW,
+	PEOPLE_EDIT,
+	STATUSES_EDIT,
+	USERS_MANAGE,
+	BACKUPS_MANAGE,
+	IMPORT_SHEET;
+
+	/** The VIEW permission an EDIT permission includes, or null. */
+	public Permission impliedView() {
+		return switch (this) {
+			case REQUESTS_EDIT -> REQUESTS_VIEW;
+			case EXPENSES_EDIT -> EXPENSES_VIEW;
+			case STOCK_EDIT -> STOCK_VIEW;
+			case PEOPLE_EDIT -> PEOPLE_VIEW;
+			default -> null;
+		};
+	}
+}

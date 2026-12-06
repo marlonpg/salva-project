@@ -89,7 +89,8 @@ public class PersonService {
 		if (person.getDocument() == null && trim(document) != null) {
 			person.setDocument(trim(document));
 		}
-		if (person.getEmail() == null && trim(email) != null) {
+		// an email links a person to a login, so it is only filled in when nobody else has it
+		if (person.getEmail() == null && trim(email) != null && repository.findByEmailIgnoreCase(trim(email)).isEmpty()) {
 			person.setEmail(trim(email));
 		}
 		return repository.save(person);
@@ -110,6 +111,16 @@ public class PersonService {
 			.ifPresent(other -> {
 				throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe uma pessoa chamada " + other.getName() + ".");
 			});
+		String email = trim(payload.email());
+		if (email != null) {
+			repository.findByEmailIgnoreCase(email).stream()
+				.filter(other -> !Objects.equals(other.getId(), entity.getId()))
+				.findFirst()
+				.ifPresent(other -> {
+					throw new ResponseStatusException(HttpStatus.CONFLICT,
+						"O email " + email + " já é de " + other.getName() + ". Cada email liga uma pessoa a um login, por isso não pode se repetir.");
+				});
+		}
 		entity.setName(name);
 		entity.setDocument(trim(payload.document()));
 		entity.setEmail(trim(payload.email()));

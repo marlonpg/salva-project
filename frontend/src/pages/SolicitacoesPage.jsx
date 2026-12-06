@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { DeleteIcon, EditIcon, MoreIcon } from "../components/icons";
 import SortTh from "../components/SortTh";
 import {
-  useImportSheet, useMedications, usePeople, useSaveTransportRequest, useSession, useTransportRequests,
+  useImportSheet, useMedications, usePeople, useSaveTransportRequest, useTransportRequests,
   useUndoableDeleteTransportRequest
 } from "../hooks/queries";
 import { useClearFilters, useUrlSort, useUrlState } from "../hooks/useUrlState";
@@ -13,6 +13,7 @@ import { openBalance, paidTotal, requestResult } from "../lib/finance";
 import { paymentMethodLabels, paymentMethodOptions, roleLabels, roleOptions } from "../lib/labels";
 import { expiryInfo, formatQty, medicationOptionLabel } from "../lib/medications";
 import { findPersonByName } from "../lib/people";
+import { usePermissions } from "../lib/permissions";
 import { kindFilter, kindFilterLabels, kindOptions, useStatusCatalog } from "../lib/statuses";
 import {
   AnimatedNumber, EmptyState, Modal, MoneyInput, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useRowFlash, useToast
@@ -107,8 +108,9 @@ const defaultSort = { key: "serviceDate", type: "date", dir: "desc" };
 
 export default function SolicitacoesPage() {
   const toast = useToast();
-  const { data: user } = useSession();
-  const isAdmin = Boolean(user?.admin);
+  const { can } = usePermissions();
+  const canEdit = can("REQUESTS_EDIT");
+  const canImport = can("IMPORT_SHEET");
 
   const requestsQuery = useTransportRequests();
   const statuses = useStatusCatalog();
@@ -218,7 +220,7 @@ export default function SolicitacoesPage() {
     if (!novoParam && !editarParam) return;
     if (novoParam && !statuses.query.isSuccess) return;
     if (editarParam && !requestsQuery.isSuccess) return;
-    if (novoParam) openNewModal();
+    if (novoParam && canEdit) openNewModal();
     const row = editarParam && rows.find((r) => String(r.id) === editarParam);
     if (row) openEditModal(row);
     setSearchParams((params) => { params.delete("novo"); params.delete("editar"); return params; }, { replace: true });
@@ -231,7 +233,7 @@ export default function SolicitacoesPage() {
 
   function closeModal() {
     if (saveMutation.isPending) return;
-    discard.guard(isDirty, () => setModalOpen(false));
+    discard.guard(canEdit && isDirty, () => setModalOpen(false));
   }
 
   const updateForm = (field, value) => setForm((current) => ({ ...current, [field]: value }));
@@ -408,8 +410,8 @@ export default function SolicitacoesPage() {
             ))}
           </optgroup>
         </select>
-        <button className="btn btn-primary" type="button" onClick={openNewModal}>+ Nova</button>
-        {isAdmin && (
+        {canEdit && <button className="btn btn-primary" type="button" onClick={openNewModal}>+ Nova</button>}
+        {canImport && (
           <>
             <input
               ref={fileInputRef}
@@ -546,12 +548,14 @@ export default function SolicitacoesPage() {
                       <div className="row-menu-panel">
                         <button className="row-menu-item" type="button" onClick={() => openEditModal(row)}>
                           <EditIcon />
-                          <span>Editar</span>
+                          <span>{canEdit ? "Editar" : "Ver detalhes"}</span>
                         </button>
-                        <button className="row-menu-item danger-text" type="button" onClick={() => deleteRow(row)}>
-                          <DeleteIcon />
-                          <span>Excluir</span>
-                        </button>
+                        {canEdit && (
+                          <button className="row-menu-item danger-text" type="button" onClick={() => deleteRow(row)}>
+                            <DeleteIcon />
+                            <span>Excluir</span>
+                          </button>
+                        )}
                       </div>
                     </details>
                   </td>
@@ -564,7 +568,9 @@ export default function SolicitacoesPage() {
 
       <Modal open={modalOpen} onClose={closeModal}>
         <form className="editor-form" onSubmit={saveRow}>
-          <h2>{form.id ? "Editar Solicitação" : "Nova Solicitação"}</h2>
+          <h2>{!canEdit ? "Solicitação" : form.id ? "Editar Solicitação" : "Nova Solicitação"}</h2>
+          {/* view-only users get the same form with every field disabled */}
+          <fieldset className="form-fieldset" disabled={!canEdit}>
 
           <label>
             Status
@@ -792,14 +798,18 @@ export default function SolicitacoesPage() {
             )}
           </div>
 
+          </fieldset>
+
           <div className="form-actions">
             <span className={`form-result${formResult < 0 ? " negative" : ""}`} aria-live="polite">
               Resultado <b>{money(formResult)}</b>
             </span>
-            <button className="btn" type="button" onClick={closeModal} disabled={saveMutation.isPending}>Cancelar</button>
-            <button className="btn btn-primary" type="submit" disabled={saveMutation.isPending}>
-              {saveMutation.isPending && <Spinner />}{saveMutation.isPending ? "Salvando..." : "Salvar"}
-            </button>
+            <button className="btn" type="button" onClick={closeModal} disabled={saveMutation.isPending}>{canEdit ? "Cancelar" : "Fechar"}</button>
+            {canEdit && (
+              <button className="btn btn-primary" type="submit" disabled={saveMutation.isPending}>
+                {saveMutation.isPending && <Spinner />}{saveMutation.isPending ? "Salvando..." : "Salvar"}
+              </button>
+            )}
           </div>
         </form>
       </Modal>

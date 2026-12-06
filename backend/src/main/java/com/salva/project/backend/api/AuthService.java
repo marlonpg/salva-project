@@ -37,9 +37,8 @@ public class AuthService {
 	private final SessionTokenRepository sessionTokenRepo;
 	private final JwtTokenProvider jwtProvider;
 	private final EmailService emailService;
+	private final AccessService accessService;
 
-	@Value("${app.admin.emails:}")
-	private String adminEmailsConfig;
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 	private static final int MAX_FAILED_ATTEMPTS = 5;
@@ -53,13 +52,15 @@ public class AuthService {
 		AccessCodeRepository accessCodeRepo,
 		SessionTokenRepository sessionTokenRepo,
 		JwtTokenProvider jwtProvider,
-		EmailService emailService
+		EmailService emailService,
+		AccessService accessService
 	) {
 		this.loginRequestRepo = loginRequestRepo;
 		this.accessCodeRepo = accessCodeRepo;
 		this.sessionTokenRepo = sessionTokenRepo;
 		this.jwtProvider = jwtProvider;
 		this.emailService = emailService;
+		this.accessService = accessService;
 	}
 
 	@Transactional
@@ -78,7 +79,7 @@ public class AuthService {
 			request.setApprovedBy(null);
 			request = loginRequestRepo.save(request);
 
-			if (isAdmin(email)) {
+			if (accessService.canLogInWithoutApproval(email)) {
 				approveAndSendCode(request);
 			}
 			return toDTO(request);
@@ -87,7 +88,7 @@ public class AuthService {
 		LoginRequest request = new LoginRequest(email);
 		request = loginRequestRepo.save(request);
 
-		if (isAdmin(email)) {
+		if (accessService.canLogInWithoutApproval(email)) {
 			approveAndSendCode(request);
 		}
 
@@ -111,10 +112,6 @@ public class AuthService {
 
 	@Transactional
 	public void approveLoginRequest(Long requestId, String adminEmail) {
-		if (!isAdmin(adminEmail)) {
-			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only admins can approve login requests");
-		}
-
 		LoginRequest request = loginRequestRepo.findById(requestId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Login request not found"));
 
@@ -132,6 +129,7 @@ public class AuthService {
 		request.setApprovedAt(Instant.now());
 		request.setApprovedBy(adminEmail);
 		loginRequestRepo.save(request);
+		accessService.onApproved(request.getEmail());
 
 		emailService.sendAccessCode(request.getEmail(), code);
 	}
@@ -180,6 +178,7 @@ public class AuthService {
 
 		accessCode.setUsedAt(Instant.now());
 		accessCodeRepo.save(accessCode);
+		accessService.recordLogin(email);
 
 		Long expiresIn = ChronoUnit.SECONDS.between(Instant.now(), expiresAt);
 
@@ -238,16 +237,7 @@ public class AuthService {
 	}
 
 	public boolean isAdmin(String email) {
-		if (adminEmailsConfig == null || adminEmailsConfig.trim().isEmpty()) {
-			return false;
-		}
-		String[] admins = adminEmailsConfig.split(",");
-		for (String admin : admins) {
-			if (admin.trim().equalsIgnoreCase(email)) {
-				return true;
-			}
-		}
-		return false;
+		return accessService.isServerAdmin(email);
 	}
 
 	private LoginRequestDTO toDTO(LoginRequest request) {

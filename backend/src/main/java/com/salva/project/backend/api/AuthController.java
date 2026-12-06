@@ -1,5 +1,7 @@
 package com.salva.project.backend.api;
 
+import com.salva.project.backend.api.dto.MePayload;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,9 +20,11 @@ import com.salva.project.backend.api.dto.SessionPayload;
 public class AuthController {
 
 	private final AuthService authService;
+	private final AccessService accessService;
 
-	public AuthController(AuthService authService) {
+	public AuthController(AuthService authService, AccessService accessService) {
 		this.authService = authService;
+		this.accessService = accessService;
 	}
 
 	@PostMapping("/request")
@@ -41,10 +45,10 @@ public class AuthController {
 	}
 
 	@GetMapping("/validate")
-	public ResponseEntity<ValidateResponse> validate(@RequestHeader("Authorization") String authHeader) {
+	public MePayload validate(@RequestHeader("Authorization") String authHeader) {
 		String token = extractTokenFromHeader(authHeader);
 		String email = authService.validateSession(token);
-		return ResponseEntity.ok(new ValidateResponse(true, email, authService.isAdmin(email)));
+		return accessService.me(email);
 	}
 
 	private String extractTokenFromHeader(String authHeader) {
@@ -54,6 +58,4 @@ public class AuthController {
 		return authHeader.substring(7);
 	}
 
-	public record ValidateResponse(boolean valid, String email, boolean admin) {
-	}
 }

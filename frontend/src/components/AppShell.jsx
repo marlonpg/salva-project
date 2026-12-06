@@ -3,26 +3,11 @@ import { useLogout, useSession } from "../hooks/queries";
 import { session } from "../lib/api";
 import { useRowMenuDismiss } from "../ui";
 import { useCommandPalette } from "./CommandPalette";
-import { DashboardIcon, LogoutIcon, MoreIcon, PeopleIcon, PillIcon, RouteIcon, SearchIcon, ShieldIcon, TagIcon, WalletIcon } from "./icons";
+import { pageAllowed, pages } from "../lib/pages";
+import { usePermissions } from "../lib/permissions";
+import { LogoutIcon, MoreIcon, SearchIcon } from "./icons";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-
-const pages = [
-  { to: "/painel", label: "Painel", icon: DashboardIcon,
-    title: "Painel", subtitle: "Como o negócio está indo neste mês." },
-  { to: "/solicitacoes", label: "Solicitações", icon: RouteIcon,
-    title: "Solicitações de Transporte", subtitle: "Acompanhe, edite e revise solicitações." },
-  { to: "/despesas", label: "Despesas", icon: WalletIcon,
-    title: "Despesas", subtitle: "Gerencie todas as despesas do negócio." },
-  { to: "/estoque", label: "Estoque", icon: PillIcon,
-    title: "Estoque de medicamentos", subtitle: "Lotes, validades e onde cada medicamento foi usado." },
-  { to: "/pessoas", label: "Pessoas", icon: PeopleIcon, secondary: true,
-    title: "Pessoas", subtitle: "Requerentes e equipe: contatos, Pix e histórico." },
-  { to: "/status", label: "Status", icon: TagIcon, secondary: true,
-    title: "Status", subtitle: "Crie e organize os status das solicitações." },
-  { to: "/admin", label: "Admin", icon: ShieldIcon, adminOnly: true, secondary: true,
-    title: "Admin", subtitle: "Acessos e backups do sistema." }
-];
 
 function initials(email) {
   return (email || "?").slice(0, 2).toUpperCase();
@@ -34,8 +19,10 @@ export default function AppShell() {
   const { data: user } = useSession();
   const logout = useLogout();
   const palette = useCommandPalette();
-  const visiblePages = pages.filter((page) => !page.adminOnly || user?.admin);
-  const current = pages.find((page) => pathname.startsWith(page.to)) ?? pages[0];
+  const { can } = usePermissions();
+  const visiblePages = pages.filter((page) => pageAllowed(page, can));
+  const current = pages.find((page) => pathname.startsWith(page.to))
+    ?? { title: "Salva", subtitle: "" };
 
   async function handleLogout() {
     // end the session server-side too, not just in this browser
@@ -71,7 +58,10 @@ export default function AppShell() {
         <nav className="sidebar-nav" aria-label="Principal">{navLinks}</nav>
         <div className="sidebar-user">
           <span className="avatar" aria-hidden="true">{initials(user?.email)}</span>
-          <span className="sidebar-email" title={user?.email}>{user?.email || "…"}</span>
+          <span className="sidebar-email" title={user?.email}>
+            {user?.email || "…"}
+            {user?.roleName && <small>{user.roleName}</small>}
+          </span>
           <button className="btn icon-btn btn-ghost" title="Sair" aria-label="Sair" onClick={handleLogout} disabled={logout.isPending}>
             <LogoutIcon />
           </button>

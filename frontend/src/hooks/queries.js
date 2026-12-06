@@ -10,7 +10,9 @@ export const keys = {
   loginRequests: ["login-requests"],
   statuses: ["statuses"],
   medications: ["medications"],
-  people: ["people"]
+  people: ["people"],
+  users: ["users"],
+  roles: ["roles"]
 };
 
 /* ---------- Undoable deletes ---------- */
@@ -86,8 +88,9 @@ export function useLogout() {
 
 const visibleRequests = hidePendingDeletes(keys.requests);
 
-export function useTransportRequests() {
+export function useTransportRequests({ enabled = true } = {}) {
   return useQuery({
+    enabled,
     queryKey: keys.requests,
     queryFn: () => api("/transport-requests", { fallbackError: "Falha ao carregar solicitações" }),
     select: visibleRequests
@@ -134,8 +137,9 @@ export function useImportSheet() {
 
 const visiblePeople = hidePendingDeletes(keys.people);
 
-export function usePeople() {
+export function usePeople({ enabled = true } = {}) {
   return useQuery({
+    enabled,
     queryKey: keys.people,
     queryFn: () => api("/people", { fallbackError: "Falha ao carregar pessoas" }),
     select: visiblePeople
@@ -246,8 +250,9 @@ export const useUndoableDeleteMedication = () =>
 
 const visibleExpenses = hidePendingDeletes(keys.expenses);
 
-export function useExpenses() {
+export function useExpenses({ enabled = true } = {}) {
   return useQuery({
+    enabled,
     queryKey: keys.expenses,
     queryFn: () => api("/expenses", { fallbackError: "Falha ao carregar despesas" }),
     select: visibleExpenses
@@ -311,7 +316,68 @@ function useLoginRequestAction(action, fallbackError) {
   });
 }
 
-export const useApproveLoginRequest = () => useLoginRequestAction("approve", "Falha ao aprovar");
+export const useApproveLoginRequest = () => {
+  // approving creates the user account (and maybe a person)
+  const queryClient = useQueryClient();
+  const mutation = useLoginRequestAction("approve", "Falha ao aprovar");
+  return {
+    ...mutation,
+    mutateAsync: (id) => mutation.mutateAsync(id).then((result) => {
+      queryClient.invalidateQueries({ queryKey: keys.users });
+      queryClient.invalidateQueries({ queryKey: keys.people });
+      return result;
+    })
+  };
+};
+
+/* ---------- Admin: users and roles ---------- */
+
+export function useUsers({ enabled = true } = {}) {
+  return useQuery({
+    enabled,
+    queryKey: keys.users,
+    queryFn: () => api("/admin/users", { fallbackError: "Falha ao carregar usuários" })
+  });
+}
+
+export function useRoles({ enabled = true } = {}) {
+  return useQuery({
+    enabled,
+    queryKey: keys.roles,
+    queryFn: () => api("/admin/roles", { fallbackError: "Falha ao carregar perfis" })
+  });
+}
+
+function useAccessMutation(request, fallbackError) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (args) => {
+      const { path, method, body } = request(args);
+      return api(path, { method, body, fallbackError });
+    },
+    // roles/users affect each other's counts, people get linked, and my own permissions may change
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.users }),
+      queryClient.invalidateQueries({ queryKey: keys.roles }),
+      queryClient.invalidateQueries({ queryKey: keys.people }),
+      queryClient.invalidateQueries({ queryKey: keys.session })
+    ])
+  });
+}
+
+export const useSaveUser = () =>
+  useAccessMutation(({ id, payload }) => ({ path: `/admin/users/${id}`, method: "PUT", body: payload }), "Falha ao salvar usuário");
+
+export const useLinkUserPerson = () =>
+  useAccessMutation(({ id, personId }) => ({ path: `/admin/users/${id}/person`, method: "PUT", body: { personId } }), "Falha ao vincular pessoa");
+
+export const useSaveRole = () =>
+  useAccessMutation(({ id, payload }) => ({
+    path: id ? `/admin/roles/${id}` : "/admin/roles", method: id ? "PUT" : "POST", body: payload
+  }), "Falha ao salvar perfil");
+
+export const useDeleteRole = () =>
+  useAccessMutation((id) => ({ path: `/admin/roles/${id}`, method: "DELETE" }), "Falha ao excluir perfil");
 export const useRejectLoginRequest = () => useLoginRequestAction("reject", "Falha ao rejeitar");
 
 /* ---------- Admin: backups ---------- */

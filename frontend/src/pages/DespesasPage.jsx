@@ -9,6 +9,7 @@ import { categoryLabels, expenseCategories, expenseTypes, typeLabels } from "../
 import {
   AnimatedNumber, EmptyState, Modal, MoneyInput, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useRowFlash, useToast
 } from "../ui";
+import { usePermissions } from "../lib/permissions";
 
 const emptyExpenseForm = {
   id: "",
@@ -26,6 +27,7 @@ const sortTypes = { dataLancamento: "date", categoria: "text", valor: "number" }
 const defaultSort = { key: "dataLancamento", type: "date", dir: "desc" };
 
 export default function DespesasPage() {
+  const canEdit = usePermissions().can("EXPENSES_EDIT");
   const toast = useToast();
   const expensesQuery = useExpenses();
   const expenses = expensesQuery.data ?? [];
@@ -90,7 +92,7 @@ export default function DespesasPage() {
   const novoParam = searchParams.get("novo");
   useEffect(() => {
     if (!novoParam) return;
-    openNewModal();
+    if (canEdit) openNewModal();
     setSearchParams((params) => { params.delete("novo"); return params; }, { replace: true });
   }, [novoParam]);
 
@@ -157,7 +159,7 @@ export default function DespesasPage() {
           <option value="SIM">Pago</option>
           <option value="NAO">Pendente</option>
         </select>
-        <button className="btn btn-primary" onClick={openNewModal}>+ Nova Despesa</button>
+        {canEdit && <button className="btn btn-primary" onClick={openNewModal}>+ Nova Despesa</button>}
       </section>
 
       <section className="period-filters">
@@ -219,6 +221,7 @@ export default function DespesasPage() {
                     <StatusTag status={exp.pago ? "PAID" : "PENDING"} label={exp.pago ? "Pago" : "Pendente"} />
                   </td>
                   <td className="actions-cell">
+                    {canEdit && (
                     <details className="row-menu">
                       <summary className="btn icon-btn menu-trigger" aria-label={`Mais ações para despesa ${exp.referencia}`} title="Mais ações">
                         <MoreIcon />
@@ -238,6 +241,7 @@ export default function DespesasPage() {
                         </button>
                       </div>
                     </details>
+                    )}
                   </td>
                 </tr>
               ))}

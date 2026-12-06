@@ -50,7 +50,7 @@ public class AdminController {
 
 		List<LoginRequestDTO> requests = loginRequestRepo.findByStatus(LoginRequestStatus.PENDING)
 			.stream()
-			.map(this::toDTO)
+			.map(request -> toDTO(request, authService.isAdmin(adminEmail)))
 			.toList();
 
 		return ResponseEntity.ok(requests);
@@ -64,7 +64,7 @@ public class AdminController {
 
 		List<LoginRequestDTO> requests = loginRequestRepo.findAll()
 			.stream()
-			.map(this::toDTO)
+			.map(request -> toDTO(request, authService.isAdmin(adminEmail)))
 			.toList();
 
 		return ResponseEntity.ok(requests);
@@ -98,11 +98,14 @@ public class AdminController {
 		return authService.validateSession(token);
 	}
 
-	private LoginRequestDTO toDTO(com.salva.project.backend.domain.LoginRequest request) {
-		String code = accessCodeRepo.findLatestByLoginRequestId(request.getId())
-			.map(ac -> ac.getCode())
-			.orElse(null);
-
+	/**
+	 * Login codes are shown only to server owners (app.admin.emails), so they can read one to someone
+	 * whose email did not arrive. Anyone else who manages access never sees them.
+	 */
+	private LoginRequestDTO toDTO(com.salva.project.backend.domain.LoginRequest request, boolean includeCode) {
+		String code = includeCode
+			? accessCodeRepo.findLatestByLoginRequestId(request.getId()).map(ac -> ac.getCode()).orElse(null)
+			: null;
 		return new LoginRequestDTO(
 			request.getId(),
 			request.getEmail(),

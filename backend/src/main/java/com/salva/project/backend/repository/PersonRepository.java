@@ -18,6 +18,9 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 	@Query("select p from Person p where lower(p.name) = lower(:name)")
 	Optional<Person> findByNameIgnoreCase(@Param("name") String name);
 
+	@Query("select p from Person p where lower(p.email) = lower(:email) order by p.id")
+	List<Person> findByEmailIgnoreCase(@Param("email") String email);
+
 	@Query("select count(r) from TransportRequest r where r.requesterPerson.id = :id")
 	long countAsRequester(@Param("id") Long id);
 

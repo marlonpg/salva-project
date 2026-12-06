@@ -1,13 +1,20 @@
+# fixed project name: the database volume stays "salva-project_h2-data" whatever the folder is called
+name: salva-project
+
 services:
   backend:
     build:
       context: ./backend
     container_name: salva-backend
+    # come back by itself after a reboot / Docker restart
+    restart: unless-stopped
     environment:
       # values come from the gitignored .env file next to this compose file
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
       SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
       APP_JWT_SECRET: ${APP_JWT_SECRET:?APP_JWT_SECRET must be set in .env}
+      # address used in the login links sent by email (start-salva.ps1 sets it to this machine's network IP)
+      APP_FRONTEND_URL: ${APP_FRONTEND_URL:-https://localhost:5443}
     ports:
       # localhost only: browsers reach the API through the frontend's /api proxy
       - "127.0.0.1:8080:8080"
@@ -20,6 +27,7 @@ services:
     build:
       context: ./frontend
     container_name: salva-frontend
+    restart: unless-stopped
     depends_on:
       - backend
     ports:
