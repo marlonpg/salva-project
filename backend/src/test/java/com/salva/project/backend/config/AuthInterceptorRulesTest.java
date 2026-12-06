@@ -75,6 +75,15 @@ class AuthInterceptorRulesTest {
 	}
 
 	@Test
+	void agreementsNeedTheirOwnPermission() {
+		Set<Permission> termsOnly = EnumSet.of(Permission.AGREEMENTS_GENERATE);
+		assertTrue(allowed(termsOnly, "POST", "/api/agreements/pdf"));
+		assertTrue(allowed(termsOnly, "GET", "/api/agreements/status"));
+		assertFalse(allowed(termsOnly, "GET", "/api/transport-requests"));
+		assertFalse(allowed(EnumSet.of(Permission.REQUESTS_EDIT), "POST", "/api/agreements/pdf"));
+	}
+
+	@Test
 	void prefixesDoNotLeakIntoSimilarNames() {
 		// "/api/people-export" is not "/api/people"
 		assertNull(AuthInterceptor.required("GET", "/api/people-export"));

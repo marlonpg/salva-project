@@ -1,4 +1,5 @@
 import { useState } from "react";
+import AgreementStatus from "../components/AgreementStatus";
 import BackupsPanel from "../components/BackupsPanel";
 import { useApproveLoginRequest, useLoginRequests, useRejectLoginRequest } from "../hooks/queries";
 import { formatDate } from "../lib/format";
@@ -126,6 +127,12 @@ export default function AdminPage() {
       )}
 
       {can("BACKUPS_MANAGE") && <BackupsPanel />}
+      {can("AGREEMENTS_GENERATE") && (
+        <section className="admin-services">
+          <h2>Serviços</h2>
+          <AgreementStatus />
+        </section>
+      )}
     </>
   );
 }

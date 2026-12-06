@@ -7,6 +7,10 @@ Project with a Spring Boot backend (API + H2 + Liquibase) and a React frontend t
 
 - backend: REST API, embedded H2 database, Liquibase migrations
 - frontend: React + Vite application, now also the single PWA source
+- agreement-generator: fills the "Termo de autorização" PDF (Termos page) and runs the Telegram bot.
+  It starts with the rest of the stack, has no port of its own (only the backend talks to it), and reads
+  the bot token from `agreement-generator/.env` (copy `.env.example`; without it the bot stays off but PDFs work).
+  Don't also run its standalone `agreement-generator/docker-compose.yml`: two copies of the bot conflict on Telegram.
 - frontend/pwa: legacy static PWA kept only as reference during migration
 
 ## Run on the office laptop (available to everyone on the Wi-Fi)
@@ -34,7 +38,7 @@ Options (`start-salva.bat <option>`):
 
 1. Install Docker Desktop and Git, open Docker once; in its settings enable **Start Docker Desktop when you sign in**.
 2. Optional but recommended: `winget install FiloSottile.mkcert` (trusted certificate, no browser warnings).
-3. Clone the repository, then copy from the old computer: the `.env` file and the newest file in `backups/`.
+3. Clone the repository, then copy from the old computer: the `.env` file, `agreement-generator/.env` (Telegram bot) and the newest file in `backups/`.
 4. Run `start-salva.bat -ImportBackup backups\<newest backup>.zip -InstallAutostart`.
 5. In Windows: set the Wi-Fi network to **Private**, and set the laptop to never sleep while plugged in.
 6. Ask for a fixed IP for the laptop on the router (DHCP reservation), so the address never changes.

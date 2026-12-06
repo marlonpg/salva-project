@@ -17,7 +17,9 @@ public enum Permission {
 	STATUSES_EDIT,
 	USERS_MANAGE,
 	BACKUPS_MANAGE,
-	IMPORT_SHEET;
+	IMPORT_SHEET,
+	/** Fill and print the authorization terms (Termos) as PDF. */
+	AGREEMENTS_GENERATE;
 
 	/** The VIEW permission an EDIT permission includes, or null. */
 	public Permission impliedView() {

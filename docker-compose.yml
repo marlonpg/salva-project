@@ -23,6 +23,18 @@ services:
       # nightly + on-demand database backups land here on the host
       - ./backups:/backups
 
+  # PDF agreements (Termos) + the Telegram bot. No published port: it has no login of its own,
+  # so only the backend reaches it (http://agreement-generator:8080) over the compose network.
+  agreement-generator:
+    build:
+      context: ./agreement-generator
+    container_name: salva-agreement-generator
+    restart: unless-stopped
+    env_file:
+      # TELEGRAM_BOT_ENABLED / TELEGRAM_BOT_TOKEN / TELEGRAM_BOT_USERNAME (gitignored; see .env.example)
+      - path: ./agreement-generator/.env
+        required: false
+
   frontend:
     build:
       context: ./frontend

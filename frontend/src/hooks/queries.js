@@ -396,3 +396,23 @@ export function useCreateBackup() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["backups"] })
   });
 }
+
+/* ---------- Termos (agreement PDFs) ---------- */
+
+/** Is the PDF generator up, and is its Telegram bot connected? */
+export function useAgreementStatus({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["agreement-status"],
+    queryFn: () => api("/agreements/status"),
+    enabled,
+    staleTime: 30_000,
+    refetchInterval: 60_000
+  });
+}
+
+/** { fields, imageConsent } -> PDF Blob */
+export function useGenerateAgreement() {
+  return useMutation({
+    mutationFn: (payload) => api("/agreements/pdf", { method: "POST", body: payload, blob: true, fallbackError: "Falha ao gerar o PDF" })
+  });
+}

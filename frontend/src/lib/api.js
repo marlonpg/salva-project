@@ -44,9 +44,9 @@ async function errorMessage(response, fallback) {
 
 /**
  * Calls API_ROOT + path with the session token. Sends `body` as JSON or `formData` as multipart.
- * Returns parsed JSON (or null for empty responses). Throws ApiError on failure; a 401 ends the session.
+ * Returns parsed JSON (or null for empty responses), or a Blob when `blob` is true (PDF downloads). Throws ApiError on failure; a 401 ends the session.
  */
-export async function api(path, { method = "GET", body, formData, auth = true, keepalive = false, fallbackError = "Falha na comunicação com o servidor" } = {}) {
+export async function api(path, { method = "GET", body, formData, auth = true, keepalive = false, blob = false, fallbackError = "Falha na comunicação com o servidor" } = {}) {
   const headers = {};
   const token = session.token();
   if (auth && token) headers.Authorization = `Bearer ${token}`;
@@ -74,6 +74,7 @@ export async function api(path, { method = "GET", body, formData, auth = true, k
     throw new ApiError(await errorMessage(response, fallbackError), response.status);
   }
 
+  if (blob) return response.blob();
   const text = await response.text();
   return text ? JSON.parse(text) : null;
 }

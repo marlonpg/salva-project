@@ -1,7 +1,7 @@
 // The app's pages and the permission(s) each needs (any one is enough). Used by the menu,
 // the route guards and the Ctrl+K palette, so they always agree.
 import {
-  DashboardIcon, KeyIcon, PeopleIcon, PillIcon, RouteIcon, ShieldIcon, TagIcon, WalletIcon
+  DashboardIcon, DocumentIcon, KeyIcon, PeopleIcon, PillIcon, RouteIcon, ShieldIcon, TagIcon, WalletIcon
 } from "../components/icons";
 
 export const pages = [
@@ -15,6 +15,8 @@ export const pages = [
     title: "Estoque de medicamentos", subtitle: "Lotes, validades e onde cada medicamento foi usado." },
   { to: "/pessoas", label: "Pessoas", icon: PeopleIcon, perms: ["PEOPLE_VIEW"], secondary: true,
     title: "Pessoas", subtitle: "Requerentes e equipe: contatos, Pix e histórico." },
+  { to: "/termos", label: "Termos", icon: DocumentIcon, perms: ["AGREEMENTS_GENERATE"], secondary: true,
+    title: "Termos", subtitle: "Preencha e gere o termo de autorização em PDF para assinatura." },
   { to: "/status", label: "Status", icon: TagIcon, perms: ["STATUSES_EDIT"], secondary: true,
     title: "Status", subtitle: "Crie e organize os status das solicitações." },
   { to: "/usuarios", label: "Usuários", icon: KeyIcon, perms: ["USERS_MANAGE"], secondary: true,

@@ -607,6 +607,8 @@ label.checkbox-label {
   gap: 10px;
   cursor: pointer;
   text-align: left;
+  text-decoration: none;
+  font: inherit;
   transition: background 0.12s;
 }
 
@@ -2752,5 +2754,150 @@ tr.row-inactive td {
 @media (max-width: 759px) {
   .perm-grid .perm-cell {
     width: 56px;
+  }
+}
+
+/* ============ Termos (agreement PDFs) ============ */
+.termos-layout {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+.termos-form,
+.termos-side > section {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.termos-section {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0;
+  padding: 12px 0 0;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.termos-section:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.termos-section legend {
+  font-weight: 700;
+  color: var(--text);
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.termos-side {
+  display: grid;
+  gap: 16px;
+}
+
+.service-status,
+.termos-result {
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.service-status ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.service-status li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text);
+}
+
+.service-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.3em;
+  height: 1.3em;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 700;
+  flex: none;
+}
+
+.service-ok .service-icon { background: var(--ok-soft); color: var(--ok); }
+.service-warn .service-icon { background: var(--warn-soft); color: var(--warn); }
+.service-bad .service-icon { background: var(--danger-soft); color: var(--danger); }
+.service-bad { font-weight: 600; }
+.service-muted { color: var(--muted) !important; }
+.service-muted .service-icon { background: var(--panel-2); color: var(--muted); }
+
+.termos-result h3 {
+  margin: 0;
+}
+
+.termos-result .field-hint {
+  margin: 0;
+  word-break: break-all;
+}
+
+.termos-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.termos-result-actions .btn {
+  text-decoration: none;
+}
+
+.admin-services {
+  margin-top: 32px;
+}
+
+.admin-services h2 {
+  margin: 0 0 8px;
+}
+
+.admin-services .service-status {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+@media (min-width: 760px) {
+  .grid-3 {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+}
+
+@media (min-width: 1024px) {
+  .termos-layout {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+
+  .termos-side {
+    position: sticky;
+    top: 16px;
   }
 }

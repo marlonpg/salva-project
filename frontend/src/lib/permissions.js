@@ -10,6 +10,7 @@ export const permissionGroups = [
   { area: "Estoque", hint: "Medicamentos e lotes", view: "STOCK_VIEW", edit: "STOCK_EDIT" },
   { area: "Pessoas", hint: "Contatos, documentos e Pix", view: "PEOPLE_VIEW", edit: "PEOPLE_EDIT" },
   { area: "Status", hint: "Criar e organizar status", edit: "STATUSES_EDIT" },
+  { area: "Termos", hint: "Gerar termos de autorização em PDF", edit: "AGREEMENTS_GENERATE" },
   { area: "Usuários e permissões", hint: "Aprovar acessos, perfis e permissões", edit: "USERS_MANAGE", admin: true },
   { area: "Backups", hint: "Ver e criar backups do banco", edit: "BACKUPS_MANAGE", admin: true },
   { area: "Importar planilha", hint: "Importar CSV de solicitações", edit: "IMPORT_SHEET", admin: true }

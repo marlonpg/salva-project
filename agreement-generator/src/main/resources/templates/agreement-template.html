@@ -186,6 +186,38 @@ p{
     display:inline-block;
 }
 
+/* label + underlined value; tables because the PDF renderer has no flexbox/calc */
+table.fields{
+    width:100%;
+    border-collapse:collapse;
+    margin:7px 0;
+    font-size:12px;
+}
+
+table.fields td{
+    padding:0;
+    vertical-align:bottom;
+    height:18px;
+}
+
+table.fields td.lbl{
+    white-space:nowrap;
+    width:1%;
+    padding-right:4px;
+}
+
+table.fields td.val{
+    border-bottom:1px solid #000;
+    padding-left:2px;
+}
+
+table.cols-2 td.val{ width:42%; }
+table.cols-3 td.val{ width:24%; }
+
+table.fields td.gap{
+    width:16px;
+}
+
 @media print{
 
     body{
@@ -226,39 +258,13 @@ Pelo presente instrumento particular, de um lado empresa prestadora de serviço
 CNPJ: <b>49.963.206/0001-06</b>.
 </p>
 
-<div class="form-row full-width">
-E, de outro lado, tutor(a): <span class="line">${tutor!''}</span>
-</div>
-
-<div class="form-row two-cols">
-<span>CPF: <span class="line">${cpf!''}</span></span>
-<span>Telefone: <span class="line">${telefone!''}</span></span>
-</div>
-
-<div class="form-row full-width">
-Endereco: <span class="line">${endereco!''}</span>
-</div>
-
-<div class="form-row three-cols">
-<span>Bairro: <span class="line">${bairro!''}</span></span>
-<span>CEP: <span class="line">${cep!''}</span></span>
-<span>Cidade: <span class="line">${cidade!''}</span></span>
-</div>
-
-<div class="form-row full-width">
-Email: <span class="line">${email!''}</span>
-</div>
-
-<div class="form-row two-cols">
-<span>Paciente: <span class="line">${paciente!''}</span></span>
-<span>Especie: <span class="line">${especie!''}</span></span>
-</div>
-
-<div class="form-row three-cols">
-<span>Raca: <span class="line">${raca!''}</span></span>
-<span>Sexo: <span class="line">${sexo!''}</span></span>
-<span>Idade: <span class="line">${idade!''}</span></span>
-</div>
+<table class="fields"><tr><td class="lbl">E, de outro lado, tutor(a):</td><td class="val">${tutor!''}</td></tr></table>
+<table class="fields cols-2"><tr><td class="lbl">CPF:</td><td class="val">${cpf!''}</td><td class="gap"></td><td class="lbl">Telefone:</td><td class="val">${telefone!''}</td></tr></table>
+<table class="fields"><tr><td class="lbl">Endereço:</td><td class="val">${endereco!''}</td></tr></table>
+<table class="fields cols-3"><tr><td class="lbl">Bairro:</td><td class="val">${bairro!''}</td><td class="gap"></td><td class="lbl">CEP:</td><td class="val">${cep!''}</td><td class="gap"></td><td class="lbl">Cidade:</td><td class="val">${cidade!''}</td></tr></table>
+<table class="fields"><tr><td class="lbl">Email:</td><td class="val">${email!''}</td></tr></table>
+<table class="fields cols-2"><tr><td class="lbl">Paciente:</td><td class="val">${paciente!''}</td><td class="gap"></td><td class="lbl">Espécie:</td><td class="val">${especie!''}</td></tr></table>
+<table class="fields cols-3"><tr><td class="lbl">Raça:</td><td class="val">${raca!''}</td><td class="gap"></td><td class="lbl">Sexo:</td><td class="val">${sexo!''}</td><td class="gap"></td><td class="lbl">Idade:</td><td class="val">${idade!''}</td></tr></table>
 
 <p>
 Declaro que tenho ciência da recomendação de transferência entre clínicas/hospitais veterinários e autorizo a transferência, ciente de que o paciente pode apresentar quadro grave, instável ou emergencial, mesmo com todos os cuidados técnicos, podem ocorrer intercorrências durante o transporte – tendo em casos graves, o risco de agravamento do quadro ou óbito durante o transporte, não podendo a Salva UTI Móvel Veterinária e sua equipe ser responsabilizada por tais eventos, desde que o serviço seja prestado dentro das boas práticas veterinárias e protocolos técnicos.
@@ -316,11 +322,11 @@ E, por estarem de acordo, assinam o presente instrumento.
 </p>
 
 <div class="date-line">
-Porto Alegre,
-${dia!' '}
+${cidadeAssinatura!'Porto Alegre'},
+<span class="date-field">${dia!' '}</span>
 de
-${mes!' '}
-de 2026
+<span class="month-field">${mes!' '}</span>
+de ${ano!.now?string("yyyy")}
 </div>
 
 <div class="signature">

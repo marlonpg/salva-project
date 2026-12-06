@@ -12,6 +12,7 @@ import NoAccessPage from "./pages/NoAccessPage";
 import PessoasPage from "./pages/PessoasPage";
 import SolicitacoesPage from "./pages/SolicitacoesPage";
 import StatusesPage from "./pages/StatusesPage";
+import TermosPage from "./pages/TermosPage";
 import UsuariosPage from "./pages/UsuariosPage";
 import { SkeletonRows } from "./ui";
 
@@ -21,6 +22,7 @@ const components = {
   "/despesas": DespesasPage,
   "/estoque": EstoquePage,
   "/pessoas": PessoasPage,
+  "/termos": TermosPage,
   "/status": StatusesPage,
   "/usuarios": UsuariosPage,
   "/admin": AdminPage

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { DeleteIcon, EditIcon, MoreIcon } from "../components/icons";
+import { Link, useSearchParams } from "react-router-dom";
+import { DeleteIcon, DocumentIcon, EditIcon, MoreIcon } from "../components/icons";
 import SortTh from "../components/SortTh";
 import {
   useImportSheet, useMedications, usePeople, useSaveTransportRequest, useTransportRequests,
@@ -110,6 +110,7 @@ export default function SolicitacoesPage() {
   const toast = useToast();
   const { can } = usePermissions();
   const canEdit = can("REQUESTS_EDIT");
+  const canTerms = can("AGREEMENTS_GENERATE");
   const canImport = can("IMPORT_SHEET");
 
   const requestsQuery = useTransportRequests();
@@ -550,6 +551,12 @@ export default function SolicitacoesPage() {
                           <EditIcon />
                           <span>{canEdit ? "Editar" : "Ver detalhes"}</span>
                         </button>
+                        {canTerms && (
+                          <Link className="row-menu-item" to={`/termos?solicitacao=${row.id}`}>
+                            <DocumentIcon />
+                            <span>Gerar termo</span>
+                          </Link>
+                        )}
                         {canEdit && (
                           <button className="row-menu-item danger-text" type="button" onClick={() => deleteRow(row)}>
                             <DeleteIcon />

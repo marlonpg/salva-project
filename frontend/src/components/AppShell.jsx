@@ -39,8 +39,10 @@ export default function AppShell() {
   );
   const navLinks = visiblePages.map(linkFor);
   // phones: main pages as tabs, the rest under "Mais"
-  const primaryPages = visiblePages.filter((page) => !page.secondary);
-  const secondaryPages = visiblePages.filter((page) => page.secondary);
+  // (when everything fits, e.g. a driver with only Termos, there is no "Mais" at all)
+  const fitsAll = visiblePages.length <= 5;
+  const primaryPages = visiblePages.filter((page) => fitsAll || !page.secondary);
+  const secondaryPages = visiblePages.filter((page) => !fitsAll && page.secondary);
   const secondaryActive = secondaryPages.some((page) => pathname.startsWith(page.to));
 
   return (
