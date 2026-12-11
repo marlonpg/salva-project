@@ -1,5 +1,5 @@
 import { useAgreementStatus } from "../hooks/queries";
-import { Spinner } from "../ui";
+import { Button } from "../ui";
 
 /**
  * Is the PDF generator up, and is its Telegram bot talking to Telegram?
@@ -39,9 +39,7 @@ export default function AgreementStatus({ compact = false }) {
           No computador do sistema, rode <code>start-salva.bat</code> (ele liga o gerador junto com o resto).
         </small>
       )}
-      <button type="button" className="btn btn-sm" onClick={() => statusQuery.refetch()} disabled={statusQuery.isFetching}>
-        {statusQuery.isFetching && <Spinner />}Verificar de novo
-      </button>
+      <Button size="sm" busy={statusQuery.isFetching} onClick={() => statusQuery.refetch()} disabled={statusQuery.isFetching}>Verificar de novo</Button>
     </section>
   );
 }

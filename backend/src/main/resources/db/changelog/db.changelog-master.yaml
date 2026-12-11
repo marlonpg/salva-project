@@ -996,3 +996,127 @@ databaseChangeLog:
               SELECT r.id, 'AGREEMENTS_GENERATE' FROM app_role r
               WHERE r.name IN ('Equipe', 'Veterinário', 'Motorista')
               AND NOT EXISTS (SELECT 1 FROM app_role_permission x WHERE x.role_id = r.id AND x.permission = 'AGREEMENTS_GENERATE')
+
+  - changeSet:
+      id: 016-service-date-optional
+      author: salva
+      comment: Old cases may not have a service date; every field except the status is optional now.
+      changes:
+        - dropNotNullConstraint:
+            tableName: transport_request
+            columnName: service_date
+            columnDataType: DATE
+
+  - changeSet:
+      id: 017-invoices-and-notifications
+      author: salva
+      comment: >
+        Notas fiscais: the monthly invoice each team member owes us (FROM_TEAM, one per person and
+        month) and the invoices we issue to clients (TO_CLIENT, one per request), with their PDF/XML
+        files. Notifications keep every message the system prepares; an admin approves before it is
+        sent. invoice_batch remembers which months were already prepared automatically.
+      changes:
+        - createTable:
+            tableName: invoice
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, primaryKeyName: pk_invoice } }
+              - column: { name: direction, type: VARCHAR(16), constraints: { nullable: false } }
+              - column: { name: status, type: VARCHAR(16), constraints: { nullable: false } }
+              - column: { name: person_id, type: BIGINT }
+              - column: { name: person_name, type: VARCHAR(255), defaultValue: "", constraints: { nullable: false } }
+              - column: { name: transport_request_id, type: BIGINT }
+              - column: { name: period_start, type: DATE }
+              - column: { name: period_end, type: DATE }
+              - column: { name: transport_count, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: amount, type: "DECIMAL(15,2)", defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: number, type: VARCHAR(64) }
+              - column: { name: issued_on, type: DATE }
+              - column: { name: notes, type: VARCHAR(1000) }
+              - column: { name: created_at, type: TIMESTAMP, constraints: { nullable: false } }
+              - column: { name: updated_at, type: TIMESTAMP, constraints: { nullable: false } }
+        - addForeignKeyConstraint:
+            baseTableName: invoice
+            baseColumnNames: person_id
+            constraintName: fk_invoice_person
+            referencedTableName: person
+            referencedColumnNames: id
+            onDelete: SET NULL
+        - addForeignKeyConstraint:
+            baseTableName: invoice
+            baseColumnNames: transport_request_id
+            constraintName: fk_invoice_request
+            referencedTableName: transport_request
+            referencedColumnNames: id
+            onDelete: SET NULL
+        - addUniqueConstraint:
+            tableName: invoice
+            columnNames: direction, person_id, period_start
+            constraintName: uq_invoice_person_period
+        - createIndex:
+            tableName: invoice
+            indexName: idx_invoice_request
+            columns:
+              - column: { name: transport_request_id }
+        - createTable:
+            tableName: invoice_file
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, primaryKeyName: pk_invoice_file } }
+              - column: { name: invoice_id, type: BIGINT, constraints: { nullable: false } }
+              - column: { name: file_name, type: VARCHAR(255), constraints: { nullable: false } }
+              - column: { name: content_type, type: VARCHAR(128), constraints: { nullable: false } }
+              - column: { name: size_bytes, type: BIGINT, constraints: { nullable: false } }
+              - column: { name: content, type: BLOB, constraints: { nullable: false } }
+              - column: { name: uploaded_at, type: TIMESTAMP, constraints: { nullable: false } }
+        - addForeignKeyConstraint:
+            baseTableName: invoice_file
+            baseColumnNames: invoice_id
+            constraintName: fk_invoice_file_invoice
+            referencedTableName: invoice
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createTable:
+            tableName: invoice_batch
+            columns:
+              - column: { name: period_start, type: DATE, constraints: { primaryKey: true, primaryKeyName: pk_invoice_batch } }
+              - column: { name: generated_at, type: TIMESTAMP, constraints: { nullable: false } }
+        - createTable:
+            tableName: notification
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, primaryKeyName: pk_notification } }
+              - column: { name: kind, type: VARCHAR(32), constraints: { nullable: false } }
+              - column: { name: channel, type: VARCHAR(16), constraints: { nullable: false } }
+              - column: { name: status, type: VARCHAR(16), constraints: { nullable: false } }
+              - column: { name: person_id, type: BIGINT }
+              - column: { name: invoice_id, type: BIGINT }
+              - column: { name: recipient_name, type: VARCHAR(255), defaultValue: "", constraints: { nullable: false } }
+              - column: { name: recipient, type: VARCHAR(255), defaultValue: "", constraints: { nullable: false } }
+              - column: { name: subject, type: VARCHAR(255), constraints: { nullable: false } }
+              - column: { name: body, type: VARCHAR(5000), constraints: { nullable: false } }
+              - column: { name: error, type: VARCHAR(1000) }
+              - column: { name: created_at, type: TIMESTAMP, constraints: { nullable: false } }
+              - column: { name: reviewed_by, type: VARCHAR(255) }
+              - column: { name: sent_at, type: TIMESTAMP }
+        - addForeignKeyConstraint:
+            baseTableName: notification
+            baseColumnNames: person_id
+            constraintName: fk_notification_person
+            referencedTableName: person
+            referencedColumnNames: id
+            onDelete: SET NULL
+        - addForeignKeyConstraint:
+            baseTableName: notification
+            baseColumnNames: invoice_id
+            constraintName: fk_notification_invoice
+            referencedTableName: invoice
+            referencedColumnNames: id
+            onDelete: SET NULL
+        - createIndex:
+            tableName: notification
+            indexName: idx_notification_status
+            columns:
+              - column: { name: status }
+        - sql:
+            comment: >
+              Automatic preparation starts with December 2026 (on 2027-01-01); earlier months can be
+              prepared by hand on the Notas fiscais page.
+            sql: INSERT INTO invoice_batch (period_start, generated_at) VALUES (DATE '2026-11-01', CURRENT_TIMESTAMP)

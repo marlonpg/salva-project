@@ -1,14 +1,16 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import PermissionGrid from "../components/PermissionGrid";
-import { DeleteIcon, EditIcon, MoreIcon } from "../components/icons";
+import { DeleteIcon, EditIcon } from "../components/icons";
 import {
   useDeleteRole, useLinkUserPerson, usePeople, useRoles, useSaveRole, useSaveUser, useSession, useUsers
 } from "../hooks/queries";
 import { useUrlState } from "../hooks/useUrlState";
 import { formatDate } from "../lib/format";
 import { allPermissions, permissionGroups, withImplied } from "../lib/permissions";
-import { ConfirmDialog, EmptyState, Modal, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useToast } from "../ui";
+import {
+  Button, ConfirmDialog, EmptyState, FormActions, Modal, RowMenu, RowMenuItem, SkeletonRows, StatusTag, Tabs, useDiscardGuard, useToast
+} from "../ui";
 
 /** "Solicitações (editar), Estoque (ver)" */
 function summarize(permissions) {
@@ -114,9 +116,9 @@ function UserEditor({ user, roles, people, onClose }) {
         <div className="perm-header">
           <h3>Permissões</h3>
           {customCount > 0 && (
-            <button type="button" className="btn btn-sm" onClick={() => setForm((c) => ({ ...c, overrides: {} }))}>
+            <Button size="sm" onClick={() => setForm((c) => ({ ...c, overrides: {} }))}>
               Voltar ao perfil ({customCount} personalizaç{customCount === 1 ? "ão" : "ões"})
-            </button>
+            </Button>
           )}
         </div>
         {locked
@@ -132,12 +134,7 @@ function UserEditor({ user, roles, people, onClose }) {
           </label>
         )}
 
-        <div className="form-actions">
-          <button type="button" className="btn" onClick={() => discard.guard(dirty, onClose)} disabled={busy}>Cancelar</button>
-          <button type="submit" className="btn btn-primary" disabled={busy || !dirty}>
-            {busy && <Spinner />}{busy ? "Salvando..." : "Salvar"}
-          </button>
-        </div>
+        <FormActions onCancel={() => discard.guard(dirty, onClose)} busy={busy} disabled={!dirty} />
       </form>
       {discard.dialog}
     </Modal>
@@ -197,9 +194,7 @@ function UsersTab() {
                   <td data-label="Pode acessar" className="summary-cell">{summarize(u.permissions)}</td>
                   <td data-label="Último acesso">{u.lastLoginAt ? formatDate(u.lastLoginAt) : "nunca"}</td>
                   <td className="actions-cell">
-                    <button type="button" className="btn btn-sm" onClick={() => setEditingId(u.id)}>
-                      <EditIcon /> Editar
-                    </button>
+                    <Button size="sm" icon={EditIcon} onClick={() => setEditingId(u.id)}>Editar</Button>
                   </td>
                 </tr>
               );
@@ -289,13 +284,9 @@ function RoleEditor({ role, onClose }) {
         )}
 
         <div className="form-actions">
-          <button type="button" className="btn" onClick={() => discard.guard(dirty, onClose)} disabled={saveRole.isPending}>
-            {locked ? "Fechar" : "Cancelar"}
-          </button>
+          <Button onClick={() => discard.guard(dirty, onClose)} disabled={saveRole.isPending}>{locked ? "Fechar" : "Cancelar"}</Button>
           {!locked && (
-            <button type="submit" className="btn btn-primary" disabled={saveRole.isPending || !dirty}>
-              {saveRole.isPending && <Spinner />}{saveRole.isPending ? "Salvando..." : "Salvar"}
-            </button>
+            <Button variant="primary" type="submit" busy={saveRole.isPending} busyLabel="Salvando..." disabled={saveRole.isPending || !dirty}>Salvar</Button>
           )}
         </div>
       </form>
@@ -330,7 +321,7 @@ function RolesTab() {
     <>
       <div className="tab-toolbar">
         <p className="tab-intro">Perfis são modelos de permissões. Mudar um perfil muda todos os usuários dele.</p>
-        <button type="button" className="btn btn-primary" onClick={() => setEditing(emptyRole)}>+ Novo perfil</button>
+        <Button variant="primary" onClick={() => setEditing(emptyRole)}>+ Novo perfil</Button>
       </div>
       <table className="records-table roles-table">
         <thead>
@@ -353,27 +344,12 @@ function RolesTab() {
               <td data-label="Pode acessar" className="summary-cell">{r.systemRole ? "Tudo" : summarize(r.permissions)}</td>
               <td data-label="Usuários" className="num">{r.userCount}</td>
               <td className="actions-cell">
-                <details className="row-menu">
-                  <summary className="btn icon-btn menu-trigger" aria-label={`Mais ações para ${r.name}`} title="Mais ações">
-                    <MoreIcon />
-                  </summary>
-                  <div className="row-menu-panel">
-                    <button className="row-menu-item" type="button" onClick={() => setEditing(r)}>
-                      <EditIcon /><span>{r.systemRole ? "Ver" : "Editar"}</span>
-                    </button>
+                <RowMenu label={r.name}>
+                    <RowMenuItem icon={EditIcon} onClick={() => setEditing(r)}>{r.systemRole ? "Ver" : "Editar"}</RowMenuItem>
                     {!r.systemRole && (
-                      <button
-                        className="row-menu-item danger-text"
-                        type="button"
-                        onClick={() => setDeleting(r)}
-                        disabled={r.userCount > 0 || r.defaultRole}
-                        title={r.userCount > 0 ? "Tem usuários" : r.defaultRole ? "É o perfil padrão" : undefined}
-                      >
-                        <DeleteIcon /><span>Excluir</span>
-                      </button>
+                      <RowMenuItem icon={DeleteIcon} danger onClick={() => setDeleting(r)} disabled={r.userCount > 0 || r.defaultRole} title={r.userCount > 0 ? "Tem usuários" : r.defaultRole ? "É o perfil padrão" : undefined}>Excluir</RowMenuItem>
                     )}
-                  </div>
-                </details>
+                  </RowMenu>
               </td>
             </tr>
           ))}
@@ -398,10 +374,12 @@ export default function UsuariosPage() {
   const [tab, setTab] = useUrlState("aba", "usuarios");
   return (
     <>
-      <div className="segmented page-tabs" role="tablist" aria-label="Usuários e perfis">
-        <button type="button" role="tab" aria-selected={tab === "usuarios"} className={tab === "usuarios" ? "active" : ""} onClick={() => setTab("usuarios")}>Usuários</button>
-        <button type="button" role="tab" aria-selected={tab === "perfis"} className={tab === "perfis" ? "active" : ""} onClick={() => setTab("perfis")}>Perfis</button>
-      </div>
+      <Tabs
+        label="Usuários e perfis"
+        value={tab}
+        onChange={setTab}
+        options={[{ value: "usuarios", label: "Usuários" }, { value: "perfis", label: "Perfis" }]}
+      />
       <section className="table-section">
         {tab === "perfis" ? <RolesTab /> : <UsersTab />}
       </section>

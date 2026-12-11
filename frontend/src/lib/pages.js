@@ -1,14 +1,14 @@
 // The app's pages and the permission(s) each needs (any one is enough). Used by the menu,
 // the route guards and the Ctrl+K palette, so they always agree.
 import {
-  DashboardIcon, DocumentIcon, KeyIcon, PeopleIcon, PillIcon, RouteIcon, ShieldIcon, TagIcon, WalletIcon
+  BellIcon, DashboardIcon, DocumentIcon, KeyIcon, PeopleIcon, PillIcon, ReceiptIcon, RouteIcon, ShieldIcon, TagIcon, WalletIcon
 } from "../components/icons";
 
 export const pages = [
   { to: "/painel", label: "Painel", icon: DashboardIcon, perms: ["DASHBOARD_VIEW"],
     title: "Painel", subtitle: "Como o negócio está indo neste mês." },
   { to: "/solicitacoes", label: "Solicitações", icon: RouteIcon, perms: ["REQUESTS_VIEW"],
-    title: "Solicitações de Transporte", subtitle: "Acompanhe, edite e revise solicitações." },
+    title: "Solicitações de transporte", subtitle: "Acompanhe, edite e revise solicitações." },
   { to: "/despesas", label: "Despesas", icon: WalletIcon, perms: ["EXPENSES_VIEW"],
     title: "Despesas", subtitle: "Gerencie todas as despesas do negócio." },
   { to: "/estoque", label: "Estoque", icon: PillIcon, perms: ["STOCK_VIEW"],
@@ -17,6 +17,10 @@ export const pages = [
     title: "Pessoas", subtitle: "Requerentes e equipe: contatos, Pix e histórico." },
   { to: "/termos", label: "Termos", icon: DocumentIcon, perms: ["AGREEMENTS_GENERATE"], secondary: true,
     title: "Termos", subtitle: "Preencha e gere o termo de autorização em PDF para assinatura." },
+  { to: "/notas-fiscais", label: "Notas fiscais", icon: ReceiptIcon, perms: ["INVOICES_MANAGE"], secondary: true,
+    title: "Notas fiscais", subtitle: "Notas da equipe a receber e notas dos clientes a emitir." },
+  { to: "/notificacoes", label: "Notificações", icon: BellIcon, perms: ["NOTIFICATIONS_MANAGE"], secondary: true,
+    title: "Notificações", subtitle: "Mensagens preparadas pelo sistema: revise, aprove ou descarte." },
   { to: "/status", label: "Status", icon: TagIcon, perms: ["STATUSES_EDIT"], secondary: true,
     title: "Status", subtitle: "Crie e organize os status das solicitações." },
   { to: "/usuarios", label: "Usuários", icon: KeyIcon, perms: ["USERS_MANAGE"], secondary: true,

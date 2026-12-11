@@ -130,10 +130,15 @@ textarea:focus {
   box-shadow: 0 0 0 4px var(--accent-ring);
 }
 
-input[type="checkbox"] {
+input[type="checkbox"],
+input[type="radio"] {
   width: 18px;
   min-height: 0;
   height: 18px;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  box-shadow: none;
   accent-color: var(--accent);
   vertical-align: middle;
 }
@@ -194,20 +199,6 @@ label.checkbox-label {
   color: var(--muted);
 }
 
-.user-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  max-width: 55%;
-}
-
-.user-chip span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.85rem;
-}
 
 .toolbar,
 .stats {
@@ -283,10 +274,6 @@ label.checkbox-label {
   min-height: 0;
 }
 
-.table-section.narrow {
-  max-width: 420px;
-  margin: 2rem auto;
-}
 
 /* ============ Buttons ============ */
 .btn {
@@ -348,12 +335,12 @@ label.checkbox-label {
   filter: brightness(1.05);
 }
 
-.btn.danger {
+.btn-danger-outline {
   border-color: color-mix(in srgb, var(--danger) 45%, transparent);
   color: var(--danger);
 }
 
-.btn.danger:hover:not(:disabled) {
+.btn-danger-outline:hover:not(:disabled) {
   background: var(--danger-soft);
   border-color: var(--danger);
 }
@@ -396,6 +383,11 @@ label.checkbox-label {
   width: 100%;
   min-width: 960px;
   border-collapse: collapse;
+}
+
+/* few columns: no minimum width, no sideways scroll */
+.records-table.fit {
+  min-width: 0;
 }
 
 .records-table th,
@@ -541,9 +533,6 @@ label.checkbox-label {
 .form-actions {
   display: flex;
   gap: 8px;
-}
-
-.form-actions {
   justify-content: flex-end;
   flex-wrap: wrap;
 }
@@ -768,60 +757,6 @@ label.checkbox-label {
   animation: rise 0.25s var(--ease) both;
 }
 
-/* ============ Tabs ============ */
-.tab-nav {
-  display: flex;
-  gap: 4px;
-  margin-top: 16px;
-  border-bottom: 1px solid var(--border);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.tab-nav::-webkit-scrollbar {
-  display: none;
-}
-
-.tab-nav a {
-  text-decoration: none;
-  position: relative;
-  background: none;
-  border: none;
-  padding: 12px 16px;
-  cursor: pointer;
-  color: var(--muted);
-  font-weight: 500;
-  white-space: nowrap;
-  border-radius: 10px 10px 0 0;
-  transition: color 0.2s, background 0.2s;
-}
-
-.tab-nav a::after {
-  content: "";
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: -1px;
-  height: 3px;
-  border-radius: 3px 3px 0 0;
-  background: var(--accent);
-  transform: scaleX(0);
-  transition: transform 0.25s var(--ease);
-}
-
-.tab-nav a:hover {
-  color: var(--text);
-  background: var(--panel-2);
-}
-
-.tab-nav a.active {
-  color: var(--accent);
-}
-
-.tab-nav a.active::after {
-  transform: scaleX(1);
-}
-
 .page-view {
   animation: page-in 0.3s var(--ease) backwards;
 }
@@ -935,23 +870,6 @@ label.checkbox-label {
   color: var(--text);
 }
 
-.badge {
-  display: inline-block;
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: 0.9rem;
-  font-weight: 500;
-}
-
-.badge-success {
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-
-.badge-warning {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
 
 /* ============ Login ============ */
 .login-shell {
@@ -971,6 +889,19 @@ label.checkbox-label {
 .login-brand {
   text-align: center;
   margin-bottom: 18px;
+}
+
+.login-brand h1 {
+  margin: 0;
+}
+
+.login-brand p {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.verifying p {
+  margin: 0;
 }
 
 .login-logo {
@@ -1187,6 +1118,38 @@ label.checkbox-label {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   width: 1%;
+}
+
+/* title on the left, action on the right (Admin sections) */
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 18px 0 12px;
+}
+
+.section-header h2 {
+  margin: 0;
+}
+
+.import-result {
+  margin-bottom: 12px;
+}
+
+.import-result details {
+  margin-top: 8px;
+}
+
+.import-result summary {
+  cursor: pointer;
+}
+
+.import-result ul {
+  margin: 8px 0 0;
+  padding-left: 1.5rem;
+  font-size: 0.9rem;
 }
 
 /* ============ Filter summary & retry ============ */
@@ -2448,7 +2411,7 @@ kbd {
   .med-row {
     grid-template-columns: 1fr 110px;
   }
-  .med-row .btn.danger {
+  .med-row .btn-danger-outline {
     grid-column: 1 / -1;
   }
 
@@ -2595,7 +2558,7 @@ kbd {
     grid-template-columns: 1fr 1fr;
   }
   .pay-row input:not([type="date"]):last-of-type,
-  .pay-row .btn.danger {
+  .pay-row .btn-danger-outline {
     grid-column: 1 / -1;
   }
   .amount-cell .pay-chip {
@@ -2630,8 +2593,11 @@ kbd {
   width: min(760px, 100%);
 }
 
+/* page tabs (<Tabs>): the segmented control, scrollable on phones */
 .page-tabs {
   margin-bottom: 14px;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .tab-intro {
@@ -2900,4 +2866,241 @@ tr.row-inactive td {
     position: sticky;
     top: 16px;
   }
+}
+
+/* ---------- Notas fiscais & Notificações ---------- */
+
+.page-tabs button {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.count-pill {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+}
+
+/* pending messages next to "Notificações" */
+.nav-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.sidebar-nav .nav-link .nav-badge,
+.row-menu-item .nav-badge {
+  margin-left: auto;
+}
+
+.bottom-nav .nav-link {
+  position: relative;
+}
+
+.bottom-nav .nav-link .nav-badge {
+  position: absolute;
+  top: 0;
+  right: calc(50% - 22px);
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 0.65rem;
+}
+
+.section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  font-size: 1.05rem;
+}
+
+.section-title small {
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+
+.table-section + .table-section {
+  margin-top: 24px;
+}
+
+.stat-link {
+  font-size: 0.82rem;
+  color: var(--accent);
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.invoice-files {
+  display: inline-flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.invoice-table td small {
+  display: block;
+}
+
+.file-attachments {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.file-attachments legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.file-attachments p {
+  margin: 0;
+}
+
+.file-attachments ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.file-attachments li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.file-attachments li .link-btn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.file-attachments li .icon-btn {
+  margin-left: auto;
+}
+
+.file-pick {
+  justify-self: start;
+  cursor: pointer;
+}
+
+.file-pick.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.file-attachments .file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.notification-list {
+  display: grid;
+  gap: 16px;
+}
+
+.notification-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.notification-card.notification-pending {
+  border-left: 4px solid var(--warn);
+}
+
+.notification-card.notification-failed {
+  border-left: 4px solid var(--danger);
+}
+
+.notification-card > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.notification-card > header > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.notification-card .state-message {
+  margin: 0;
+}
+
+.notification-editor textarea {
+  font-family: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.notification-sent p {
+  margin: 0 0 6px;
+}
+
+.notification-sent summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.notification-body {
+  white-space: pre-wrap;
+  font-family: inherit;
+  margin: 8px 0 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+/* icons inside text buttons keep icon size (e.g. "Aprovar e enviar") */
+.btn svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.notification-editor .form-actions .btn {
+  white-space: nowrap;
 }

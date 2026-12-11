@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import MonthlyChart from "../components/MonthlyChart";
-import { useExpenses, useLoginRequests, useMedications, useSession, useTransportRequests } from "../hooks/queries";
+import { useExpenses, useLoginRequests, useMedications, useTransportRequests } from "../hooks/queries";
 import { expiryInfo } from "../lib/medications";
 import { usePermissions } from "../lib/permissions";
 import { useUrlState } from "../hooks/useUrlState";
@@ -10,7 +10,8 @@ import {
 } from "../lib/finance";
 import { money } from "../lib/format";
 import { kindFilter, useStatusCatalog } from "../lib/statuses";
-import { AnimatedNumber, SkeletonRows } from "../ui";
+import { AnimatedNumber, Button, ErrorRetry, IconButton, SkeletonRows } from "../ui";
+import { ChevronLeftIcon, ChevronRightIcon } from "../components/icons";
 
 /** ▲/▼ change vs the previous month. Never color alone: arrow + sign + text label. */
 function Delta({ current, previous, invert = false }) {
@@ -39,7 +40,6 @@ function Kpi({ label, value, format = money, children, tone }) {
 }
 
 export default function DashboardPage() {
-  const { data: user } = useSession();
   const requestsQuery = useTransportRequests();
   const expensesQuery = useExpenses();
   const { can } = usePermissions();
@@ -109,24 +109,17 @@ export default function DashboardPage() {
 
   if (requestsQuery.isError || expensesQuery.isError) {
     const failed = requestsQuery.isError ? requestsQuery : expensesQuery;
-    return (
-      <div className="state-message error error-retry">
-        <span>{failed.error.message}</span>
-        <button type="button" className="btn btn-sm" onClick={() => { requestsQuery.refetch(); expensesQuery.refetch(); }}>
-          Tentar novamente
-        </button>
-      </div>
-    );
+    return <ErrorRetry query={failed} onRetry={() => { requestsQuery.refetch(); expensesQuery.refetch(); }} />;
   }
 
   return (
     <>
       <section className="month-nav" aria-label="Mês selecionado">
-        <button type="button" className="btn icon-btn" aria-label="Mês anterior" onClick={() => setSelected(shiftMonth(selected, -1))}>‹</button>
+        <IconButton icon={ChevronLeftIcon} label="Mês anterior" onClick={() => setSelected(shiftMonth(selected, -1))} />
         <h2>{monthLabel(selected)}</h2>
-        <button type="button" className="btn icon-btn" aria-label="Próximo mês" onClick={() => setSelected(shiftMonth(selected, 1))}>›</button>
+        <IconButton icon={ChevronRightIcon} label="Próximo mês" onClick={() => setSelected(shiftMonth(selected, 1))} />
         {selected !== currentMonthKey() && (
-          <button type="button" className="btn btn-sm" onClick={() => setSelected(currentMonthKey())}>Este mês</button>
+          <Button size="sm" onClick={() => setSelected(currentMonthKey())}>Este mês</Button>
         )}
       </section>
 

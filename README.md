@@ -71,6 +71,8 @@ H2 remains embedded in the backend container and is persisted with the `h2-data`
 
 ## Start frontend in development mode
 
+Before changing screens, read [frontend/UI.md](frontend/UI.md): the shared components and rules every page follows.
+
 In the frontend directory:
 
 ```bash
@@ -170,6 +172,17 @@ If the phone still cannot open the app, the usual causes are:
 - Windows firewall blocking `5443`
 - phone and PC are on different networks or guest isolation is enabled
 - the mkcert root CA was installed but not fully trusted on the phone
+
+## Notas fiscais and Notificações
+
+On the 1st of each month (checked every morning at 07:00 and at startup, so a PC that was off catches up) the backend
+prepares the previous month: for every team member paid in that month's transports (by service date) it creates a
+nota fiscal to collect and an e-mail asking for it. **Nothing is sent automatically**: the e-mails wait on the
+**Notificações** page until an admin reviews, edits if needed and clicks **Aprovar e enviar**. A month can also be
+prepared by hand on **Notas fiscais** → **Preparar mês**. The received PDF/XML are attached on the Notas fiscais page.
+
+E-mails go out through the same Gmail account as the login codes (`SPRING_MAIL_USERNAME` / `SPRING_MAIL_PASSWORD` in
+`.env`); replies come back to that inbox. Optional: `COMPANY_CNPJ` in `.env` is quoted in the e-mail.
 
 ## Backups
 

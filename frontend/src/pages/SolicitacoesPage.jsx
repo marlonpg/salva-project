@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { DeleteIcon, DocumentIcon, EditIcon, MoreIcon } from "../components/icons";
+import { DeleteIcon, DocumentIcon, EditIcon } from "../components/icons";
 import SortTh from "../components/SortTh";
 import {
   useImportSheet, useMedications, usePeople, useSaveTransportRequest, useTransportRequests,
@@ -8,7 +8,7 @@ import {
 } from "../hooks/queries";
 import { useClearFilters, useUrlSort, useUrlState } from "../hooks/useUrlState";
 import { documentWarning, formatDocument } from "../lib/documents";
-import { dateSortKey, formatDate, money, sortList } from "../lib/format";
+import { dateSortKey, formatDate, money, sortList, todayIso } from "../lib/format";
 import { openBalance, paidTotal, requestResult } from "../lib/finance";
 import { paymentMethodLabels, paymentMethodOptions, roleLabels, roleOptions } from "../lib/labels";
 import { expiryInfo, formatQty, medicationOptionLabel } from "../lib/medications";
@@ -16,7 +16,7 @@ import { findPersonByName } from "../lib/people";
 import { usePermissions } from "../lib/permissions";
 import { kindFilter, kindFilterLabels, kindOptions, useStatusCatalog } from "../lib/statuses";
 import {
-  AnimatedNumber, EmptyState, Modal, MoneyInput, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useRowFlash, useToast
+  AnimatedNumber, Button, EmptyState, ErrorRetry, Modal, MoneyInput, RowMenu, RowMenuItem, SkeletonRows, Stat, StatusTag, useDiscardGuard, useRowFlash, useToast
 } from "../ui";
 
 /** Tax is 6% of the value in the spreadsheet history; the form pre-fills it. */
@@ -26,10 +26,6 @@ const autoTax = (amount) => (amount === "" ? "" : (Number(amount) * TAX_RATE).to
 const emptyMember = () => ({ id: null, personName: "", role: "DRIVER", amount: "" });
 const emptyMedication = () => ({ medicationId: "", quantity: "" });
 
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 const emptyPayment = (amount = "") => ({ paidOn: todayIso(), amount, method: "PIX", note: "" });
 
 const emptyForm = {
@@ -82,9 +78,9 @@ function toPayload(form) {
     requester: form.requester.trim(),
     requesterIdNumber: form.requesterIdNumber.trim(),
     requesterEmail: form.requesterEmail.trim(),
-    serviceDate: form.serviceDate,
-    amount: Number(form.amount),
-    tax: Number(form.tax),
+    serviceDate: form.serviceDate || null,
+    amount: Number(form.amount || 0),
+    tax: Number(form.tax || 0),
     extraCost: Number(form.extraCost || 0),
     team: form.team
       .filter((member) => member.personName.trim())
@@ -92,14 +88,14 @@ function toPayload(form) {
         id: member.id,
         personName: member.personName.trim(),
         role: member.role,
-        amount: Number(member.amount)
+        amount: Number(member.amount || 0)
       })),
     medications: form.medications
-      .filter((m) => m.medicationId)
+      .filter((m) => m.medicationId && Number(m.quantity) > 0)
       .map((m) => ({ medicationId: Number(m.medicationId), quantity: Number(m.quantity) })),
     payments: form.payments
       .filter((p) => p.amount !== "" && Number(p.amount) > 0)
-      .map((p) => ({ paidOn: p.paidOn, amount: Number(p.amount), method: p.method, note: p.note.trim() }))
+      .map((p) => ({ paidOn: p.paidOn || todayIso(), amount: Number(p.amount), method: p.method, note: p.note.trim() }))
   };
 }
 
@@ -411,7 +407,7 @@ export default function SolicitacoesPage() {
             ))}
           </optgroup>
         </select>
-        {canEdit && <button className="btn btn-primary" type="button" onClick={openNewModal}>+ Nova</button>}
+        {canEdit && <Button variant="primary" onClick={openNewModal}>+ Nova solicitação</Button>}
         {canImport && (
           <>
             <input
@@ -421,22 +417,20 @@ export default function SolicitacoesPage() {
               style={{ display: "none" }}
               onChange={(e) => e.target.files?.[0] && handleImportSheet(e.target.files[0])}
             />
-            <button className="btn" type="button" onClick={() => fileInputRef.current?.click()} disabled={importMutation.isPending}>
-              {importMutation.isPending && <Spinner />}{importMutation.isPending ? "Importando..." : "Importar CSV"}
-            </button>
+            <Button onClick={() => fileInputRef.current?.click()} busy={importMutation.isPending} busyLabel="Importando...">Importar CSV</Button>
           </>
         )}
       </section>
 
       {importResult && (
-        <div className={`state-message ${importResult.errors?.length ? "error" : "success"}`} style={{ marginBottom: 12 }}>
+        <div className={`state-message import-result ${importResult.errors?.length ? "error" : "success"}`}>
           <strong>Importação:</strong> {importResult.imported} criadas, {importResult.skipped} puladas
           {importResult.errors?.length > 0 && (
-            <details style={{ marginTop: "0.5rem", cursor: "pointer" }}>
+            <details>
               <summary>{importResult.errors.length} erro(s)</summary>
-              <ul style={{ marginTop: "0.5rem", paddingLeft: "1.5rem" }}>
+              <ul>
                 {importResult.errors.slice(0, 5).map((err, i) => (
-                  <li key={i} style={{ fontSize: "0.9rem" }}>{err}</li>
+                  <li key={i}>{err}</li>
                 ))}
               </ul>
             </details>
@@ -465,15 +459,15 @@ export default function SolicitacoesPage() {
       {hasFilters && (
         <div className="filter-bar">
           <span>{filteredRows.length} de {rows.length} solicitações</span>
-          <button type="button" className="btn btn-sm" onClick={clearFilters}>Limpar filtros</button>
+          <Button size="sm" onClick={clearFilters}>Limpar filtros</Button>
         </div>
       )}
 
       <section className="stats">
-        <div className="stat"><span>Itens</span><b><AnimatedNumber value={totals.count} /></b></div>
-        <div className="stat"><span>Valor total</span><b><AnimatedNumber value={totals.amount} format={money} /></b></div>
-        <div className="stat"><span>Imposto total</span><b><AnimatedNumber value={totals.tax} format={money} /></b></div>
-        <div className="stat stat-accent"><span>Resultado</span><b><AnimatedNumber value={totals.result} format={money} /></b></div>
+        <Stat label="Itens" value={totals.count} />
+        <Stat label="Valor total" value={totals.amount} format={money} />
+        <Stat label="Imposto total" value={totals.tax} format={money} />
+        <Stat label="Resultado" value={totals.result} format={money} tone="accent" />
         <div className="stat">
           <span>{memberFilter === "ALL" ? "Pago ao membro" : `Pago a ${memberFilter}`}</span>
           <b>{memberFilter === "ALL" ? "-" : <AnimatedNumber value={memberPaidTotal} format={money} />}</b>
@@ -482,12 +476,7 @@ export default function SolicitacoesPage() {
 
       <section className="table-section">
         {requestsQuery.isPending && <SkeletonRows />}
-        {requestsQuery.isError && (
-          <div className="state-message error error-retry">
-            <span>{requestsQuery.error.message}</span>
-            <button type="button" className="btn btn-sm" onClick={() => requestsQuery.refetch()}>Tentar novamente</button>
-          </div>
-        )}
+        <ErrorRetry query={requestsQuery} />
         {requestsQuery.isSuccess && !filteredRows.length && (
           hasFilters
             ? <EmptyState title="Nenhum resultado para esses filtros" hint="Tente outros filtros ou limpe a busca." />
@@ -515,7 +504,7 @@ export default function SolicitacoesPage() {
                   <td data-label="Data">{formatDate(row.serviceDate)}</td>
                   <td data-label="Status"><StatusTag status={row.status} label={statuses.label(row.status)} tone={statuses.tone(row.status)} /></td>
                   <td data-label="Descrição" className="description-cell">
-                    {row.description}
+                    {row.description || <span className="muted">Sem descrição</span>}
                     {row.medications?.length > 0 && (
                       <span className="med-chips" title="Medicação utilizada">
                         {row.medications.map((m) => (
@@ -526,7 +515,7 @@ export default function SolicitacoesPage() {
                   </td>
                   <td data-label="Requerente" className="requester-cell">
                     <div>
-                      <strong>{row.requester}</strong>
+                      <strong>{row.requester || "-"}</strong>
                       <span>{row.requesterIdNumber || "-"}</span>
                       <span>{row.requesterEmail || "-"}</span>
                     </div>
@@ -542,29 +531,15 @@ export default function SolicitacoesPage() {
                     {money(row.result)}
                   </td>
                   <td className="actions-cell">
-                    <details className="row-menu">
-                      <summary className="btn icon-btn menu-trigger" aria-label={`Mais ações para solicitação ${rowNumbers.get(row.id)}`} title="Mais ações">
-                        <MoreIcon />
-                      </summary>
-                      <div className="row-menu-panel">
-                        <button className="row-menu-item" type="button" onClick={() => openEditModal(row)}>
-                          <EditIcon />
-                          <span>{canEdit ? "Editar" : "Ver detalhes"}</span>
-                        </button>
+                    <RowMenu label={`solicitação ${rowNumbers.get(row.id)}`}>
+                        <RowMenuItem icon={EditIcon} onClick={() => openEditModal(row)}>{canEdit ? "Editar" : "Ver detalhes"}</RowMenuItem>
                         {canTerms && (
-                          <Link className="row-menu-item" to={`/termos?solicitacao=${row.id}`}>
-                            <DocumentIcon />
-                            <span>Gerar termo</span>
-                          </Link>
+                          <RowMenuItem icon={DocumentIcon} as={Link} to={`/termos?solicitacao=${row.id}`}>Gerar termo</RowMenuItem>
                         )}
                         {canEdit && (
-                          <button className="row-menu-item danger-text" type="button" onClick={() => deleteRow(row)}>
-                            <DeleteIcon />
-                            <span>Excluir</span>
-                          </button>
+                          <RowMenuItem icon={DeleteIcon} danger onClick={() => deleteRow(row)}>Excluir</RowMenuItem>
                         )}
-                      </div>
-                    </details>
+                      </RowMenu>
                   </td>
                 </tr>
               ))}
@@ -575,7 +550,7 @@ export default function SolicitacoesPage() {
 
       <Modal open={modalOpen} onClose={closeModal}>
         <form className="editor-form" onSubmit={saveRow}>
-          <h2>{!canEdit ? "Solicitação" : form.id ? "Editar Solicitação" : "Nova Solicitação"}</h2>
+          <h2>{!canEdit ? "Solicitação" : form.id ? "Editar solicitação" : "Nova solicitação"}</h2>
           {/* view-only users get the same form with every field disabled */}
           <fieldset className="form-fieldset" disabled={!canEdit}>
 
@@ -593,7 +568,7 @@ export default function SolicitacoesPage() {
 
           <label>
             Descrição
-            <input value={form.description} onChange={(event) => updateForm("description", event.target.value)} maxLength={500} required />
+            <input value={form.description} onChange={(event) => updateForm("description", event.target.value)} maxLength={500} />
           </label>
 
           <label>
@@ -603,7 +578,6 @@ export default function SolicitacoesPage() {
               list="known-people"
               autoComplete="off"
               onChange={(event) => updateRequester(event.target.value)}
-              required
             />
             {isNewPerson(form.requester) && (
               <small className="field-hint">Nome novo: será cadastrado em Pessoas ao salvar.</small>
@@ -620,7 +594,6 @@ export default function SolicitacoesPage() {
                 maxLength={64}
                 inputMode="text"
                 aria-invalid={docWarning ? "true" : undefined}
-                required
               />
               {docWarning && <small className="field-hint field-warn" role="alert">{docWarning}</small>}
             </label>
@@ -630,7 +603,6 @@ export default function SolicitacoesPage() {
                 type="email"
                 value={form.requesterEmail}
                 onChange={(event) => updateForm("requesterEmail", event.target.value)}
-                required
               />
             </label>
           </div>
@@ -638,18 +610,18 @@ export default function SolicitacoesPage() {
           <div className="grid-2">
             <label>
               Data do serviço
-              <input type="date" value={form.serviceDate} onChange={(event) => updateForm("serviceDate", event.target.value)} required />
+              <input type="date" value={form.serviceDate} onChange={(event) => updateForm("serviceDate", event.target.value)} />
             </label>
             <label>
               Valor
-              <MoneyInput value={form.amount} onChange={updateAmount} required />
+              <MoneyInput value={form.amount} onChange={updateAmount} />
             </label>
           </div>
 
           <div className="grid-2">
             <label>
               Imposto
-              <MoneyInput value={form.tax} onChange={(value) => updateForm("tax", value)} required />
+              <MoneyInput value={form.tax} onChange={(value) => updateForm("tax", value)} />
               {form.amount !== "" && Number(form.tax).toFixed(2) === autoTax(form.amount) && (
                 <small className="field-hint">6% do valor, preenchido automaticamente</small>
               )}
@@ -663,7 +635,7 @@ export default function SolicitacoesPage() {
           <div className="team-block">
             <div className="team-header">
               <h3>Equipe</h3>
-              <button className="btn btn-sm" type="button" onClick={addTeamMember}>+ Adicionar membro</button>
+              <Button size="sm" onClick={addTeamMember}>+ Adicionar membro</Button>
             </div>
             <div className="team-rows">
               {form.team.map((member, index) => (
@@ -675,7 +647,6 @@ export default function SolicitacoesPage() {
                     autoComplete="off"
                     value={member.personName}
                     onChange={(event) => updateTeamMember(index, "personName", event.target.value)}
-                    required
                   />
                   <select aria-label="Função" value={member.role} onChange={(event) => updateTeamMember(index, "role", event.target.value)}>
                     {roleOptions.map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
@@ -684,9 +655,8 @@ export default function SolicitacoesPage() {
                     aria-label="Valor do membro"
                     value={member.amount}
                     onChange={(value) => updateTeamMember(index, "amount", value)}
-                    required
                   />
-                  <button className="btn danger" type="button" onClick={() => removeTeamMember(index)}>Remover</button>
+                  <Button variant="danger-outline" onClick={() => removeTeamMember(index)}>Remover</Button>
                 </div>
               ))}
             </div>
@@ -715,7 +685,6 @@ export default function SolicitacoesPage() {
                           aria-label="Medicamento"
                           value={line.medicationId}
                           onChange={(e) => updateMedication(index, "medicationId", e.target.value)}
-                          required
                         >
                           <option value="" disabled>Escolha o medicamento</option>
                           {medicationChoices.map(({ med, available }) => (
@@ -734,17 +703,16 @@ export default function SolicitacoesPage() {
                             placeholder="Qtd."
                             value={line.quantity}
                             onChange={(e) => updateMedication(index, "quantity", e.target.value)}
-                            required
                           />
                           <span>{entry?.med.unit || ""}</span>
                         </div>
-                        <button className="btn danger" type="button" onClick={() => removeMedication(index)}>Remover</button>
+                        <Button variant="danger-outline" onClick={() => removeMedication(index)}>Remover</Button>
                         {warning && <small className="field-hint field-warn med-warning" role="alert">{warning}</small>}
                       </div>
                     );
                   })}
                 </div>
-                <button className="btn btn-sm" type="button" onClick={addMedication}>+ Adicionar medicamento</button>
+                <Button size="sm" onClick={addMedication}>+ Adicionar medicamento</Button>
               </>
             )}
           </div>
@@ -752,7 +720,7 @@ export default function SolicitacoesPage() {
           <div className="team-block pay-block">
             <div className="team-header">
               <h3>Pagamentos recebidos</h3>
-              <button className="btn btn-sm" type="button" onClick={addPayment}>+ Registrar pagamento</button>
+              <Button size="sm" onClick={addPayment}>+ Registrar pagamento</Button>
             </div>
             {Number(form.amount || 0) > 0 && (
               <div className="pay-summary" aria-live="polite">
@@ -774,9 +742,8 @@ export default function SolicitacoesPage() {
                       aria-label="Data do pagamento"
                       value={payment.paidOn}
                       onChange={(e) => updatePayment(index, "paidOn", e.target.value)}
-                      required
                     />
-                    <MoneyInput aria-label="Valor recebido" value={payment.amount} onChange={(value) => updatePayment(index, "amount", value)} required />
+                    <MoneyInput aria-label="Valor recebido" value={payment.amount} onChange={(value) => updatePayment(index, "amount", value)} />
                     <select aria-label="Forma de pagamento" value={payment.method} onChange={(e) => updatePayment(index, "method", e.target.value)}>
                       {paymentMethodOptions.map((m) => <option key={m} value={m}>{paymentMethodLabels[m]}</option>)}
                     </select>
@@ -787,7 +754,7 @@ export default function SolicitacoesPage() {
                       onChange={(e) => updatePayment(index, "note", e.target.value)}
                       maxLength={500}
                     />
-                    <button className="btn danger" type="button" onClick={() => removePayment(index)}>Remover</button>
+                    <Button variant="danger-outline" onClick={() => removePayment(index)}>Remover</Button>
                   </div>
                 ))}
               </div>
@@ -798,9 +765,7 @@ export default function SolicitacoesPage() {
             {suggestDone && (
               <div className="pay-suggest">
                 <span>Valor recebido por completo, mas o status ainda é “{statuses.label(form.status)}”.</span>
-                <button type="button" className="btn btn-sm" onClick={() => updateForm("status", doneStatus.code)}>
-                  Mudar para “{doneStatus.label}”
-                </button>
+                <Button size="sm" onClick={() => updateForm("status", doneStatus.code)}>Mudar para “{doneStatus.label}”</Button>
               </div>
             )}
           </div>
@@ -811,11 +776,9 @@ export default function SolicitacoesPage() {
             <span className={`form-result${formResult < 0 ? " negative" : ""}`} aria-live="polite">
               Resultado <b>{money(formResult)}</b>
             </span>
-            <button className="btn" type="button" onClick={closeModal} disabled={saveMutation.isPending}>{canEdit ? "Cancelar" : "Fechar"}</button>
+            <Button onClick={closeModal} disabled={saveMutation.isPending}>{canEdit ? "Cancelar" : "Fechar"}</Button>
             {canEdit && (
-              <button className="btn btn-primary" type="submit" disabled={saveMutation.isPending}>
-                {saveMutation.isPending && <Spinner />}{saveMutation.isPending ? "Salvando..." : "Salvar"}
-              </button>
+              <Button variant="primary" type="submit" busy={saveMutation.isPending} busyLabel="Salvando...">Salvar</Button>
             )}
           </div>
         </form>

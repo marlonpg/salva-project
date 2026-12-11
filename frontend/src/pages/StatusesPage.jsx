@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowDownIcon, ArrowUpIcon, DeleteIcon, EditIcon, MoreIcon, PowerIcon
-} from "../components/icons";
+import { ArrowDownIcon, ArrowUpIcon, DeleteIcon, EditIcon, PowerIcon } from "../components/icons";
 import { useDeleteStatus, useReorderStatuses, useSaveStatus } from "../hooks/queries";
 import { kindHints, kindLabels, kindOptions, toneLabels, toneOptions, useStatusCatalog } from "../lib/statuses";
-import { ConfirmDialog, EmptyState, Modal, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useToast } from "../ui";
+import {
+  Button, ConfirmDialog, EmptyState, ErrorRetry, IconButton, Modal, RowMenu, RowMenuItem, SkeletonRows, StatusTag, useDiscardGuard, useToast
+} from "../ui";
 
 const emptyForm = { id: null, label: "", kind: "OPEN", tone: "info", active: true, aliasesText: "" };
 
@@ -110,17 +110,12 @@ export default function StatusesPage() {
           Os status das solicitações. O <b>tipo</b> diz ao sistema o que o status significa (é ele que alimenta o Painel);
           nome, cor e ordem ficam a critério da equipe. O primeiro status ativo da lista é o padrão para novas solicitações.
         </p>
-        <button className="btn btn-primary" type="button" onClick={openNew}>+ Novo status</button>
+        <Button variant="primary" onClick={openNew}>+ Novo status</Button>
       </section>
 
       <section className="table-section">
         {query.isPending && <SkeletonRows rows={4} />}
-        {query.isError && (
-          <div className="state-message error error-retry">
-            <span>{query.error.message}</span>
-            <button type="button" className="btn btn-sm" onClick={() => query.refetch()}>Tentar novamente</button>
-          </div>
-        )}
+        <ErrorRetry query={query} />
         {query.isSuccess && !list.length && (
           <EmptyState title="Nenhum status cadastrado" hint="Crie o primeiro com “+ Novo status”." />
         )}
@@ -140,14 +135,8 @@ export default function StatusesPage() {
               {list.map((status, i) => (
                 <tr key={status.id} className={status.active ? "" : "row-inactive"} style={{ "--i": Math.min(i, 12) }}>
                   <td data-label="Ordem" className="order-cell">
-                    <button type="button" className="btn icon-btn btn-ghost" aria-label={`Subir ${status.label}`} title="Subir"
-                      onClick={() => move(i, -1)} disabled={i === 0 || reorderMutation.isPending}>
-                      <ArrowUpIcon />
-                    </button>
-                    <button type="button" className="btn icon-btn btn-ghost" aria-label={`Descer ${status.label}`} title="Descer"
-                      onClick={() => move(i, 1)} disabled={i === list.length - 1 || reorderMutation.isPending}>
-                      <ArrowDownIcon />
-                    </button>
+                    <IconButton icon={ArrowUpIcon} label={`Subir ${status.label}`} ghost onClick={() => move(i, -1)} disabled={i === 0 || reorderMutation.isPending} />
+                    <IconButton icon={ArrowDownIcon} label={`Descer ${status.label}`} ghost onClick={() => move(i, 1)} disabled={i === list.length - 1 || reorderMutation.isPending} />
                   </td>
                   <td data-label="Status">
                     <StatusTag status={status.code} label={status.label} tone={status.tone} />
@@ -165,28 +154,11 @@ export default function StatusesPage() {
                       : <span className="muted">0</span>}
                   </td>
                   <td className="actions-cell">
-                    <details className="row-menu">
-                      <summary className="btn icon-btn menu-trigger" aria-label={`Mais ações para ${status.label}`} title="Mais ações">
-                        <MoreIcon />
-                      </summary>
-                      <div className="row-menu-panel">
-                        <button className="row-menu-item" type="button" onClick={() => openEdit(status)}>
-                          <EditIcon /><span>Editar</span>
-                        </button>
-                        <button className="row-menu-item" type="button" onClick={() => toggleActive(status)}>
-                          <PowerIcon /><span>{status.active ? "Desativar" : "Reativar"}</span>
-                        </button>
-                        <button
-                          className="row-menu-item danger-text"
-                          type="button"
-                          onClick={() => setPendingDelete(status)}
-                          disabled={status.usageCount > 0}
-                          title={status.usageCount > 0 ? "Em uso: desative em vez de excluir" : undefined}
-                        >
-                          <DeleteIcon /><span>Excluir</span>
-                        </button>
-                      </div>
-                    </details>
+                    <RowMenu label={status.label}>
+                        <RowMenuItem icon={EditIcon} onClick={() => openEdit(status)}>Editar</RowMenuItem>
+                        <RowMenuItem icon={PowerIcon} onClick={() => toggleActive(status)}>{status.active ? "Desativar" : "Reativar"}</RowMenuItem>
+                        <RowMenuItem icon={DeleteIcon} danger onClick={() => setPendingDelete(status)} disabled={status.usageCount > 0} title={status.usageCount > 0 ? "Em uso: desative em vez de excluir" : undefined}>Excluir</RowMenuItem>
+                      </RowMenu>
                   </td>
                 </tr>
               ))}
@@ -254,10 +226,8 @@ export default function StatusesPage() {
             <span className="form-result">
               Prévia <StatusTag status="preview" label={form.label.trim() || "Nome do status"} tone={form.tone} />
             </span>
-            <button type="button" className="btn" onClick={closeModal} disabled={saveMutation.isPending}>Cancelar</button>
-            <button type="submit" className="btn btn-primary" disabled={saveMutation.isPending}>
-              {saveMutation.isPending && <Spinner />}{saveMutation.isPending ? "Salvando..." : "Salvar"}
-            </button>
+            <Button onClick={closeModal} disabled={saveMutation.isPending}>Cancelar</Button>
+            <Button variant="primary" type="submit" busy={saveMutation.isPending} busyLabel="Salvando...">Salvar</Button>
           </div>
         </form>
       </Modal>

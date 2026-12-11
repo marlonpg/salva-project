@@ -15,6 +15,8 @@ const pageKeywords = {
   "/estoque": "remedios medicacao lotes validade medicamentos",
   "/pessoas": "equipe requerentes clientes contatos pix telefone",
   "/termos": "termo autorizacao contrato pdf assinatura tutor paciente telegram",
+  "/notas-fiscais": "nota fiscal nf nfs-e equipe vet motorista cliente xml pdf fechamento mes",
+  "/notificacoes": "notificacao mensagem email aprovar enviar lembrete",
   "/status": "situacao etapas",
   "/usuarios": "acessos permissoes perfis logins",
   "/admin": "acessos backups"

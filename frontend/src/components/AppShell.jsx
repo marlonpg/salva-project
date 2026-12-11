@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { useLogout, useSession } from "../hooks/queries";
+import { useLogout, usePendingNotificationCount, useSession } from "../hooks/queries";
 import { session } from "../lib/api";
-import { useRowMenuDismiss } from "../ui";
+import { IconButton, useRowMenuDismiss } from "../ui";
 import { useCommandPalette } from "./CommandPalette";
 import { pageAllowed, pages } from "../lib/pages";
 import { usePermissions } from "../lib/permissions";
@@ -21,6 +21,12 @@ export default function AppShell() {
   const palette = useCommandPalette();
   const { can } = usePermissions();
   const visiblePages = pages.filter((page) => pageAllowed(page, can));
+  // messages waiting for approval, shown next to "Notificações"
+  const pendingCount = usePendingNotificationCount({ enabled: can("NOTIFICATIONS_MANAGE") }).data ?? 0;
+  const badges = { "/notificacoes": pendingCount };
+  const badge = (to) => (badges[to] > 0
+    ? <span className="nav-badge" aria-label={`${badges[to]} para revisar`}>{badges[to]}</span>
+    : null);
   const current = pages.find((page) => pathname.startsWith(page.to))
     ?? { title: "Salva", subtitle: "" };
 
@@ -35,6 +41,7 @@ export default function AppShell() {
     <NavLink key={to} to={to} className="nav-link">
       <Icon />
       <span>{label}</span>
+      {badge(to)}
     </NavLink>
   );
   const navLinks = visiblePages.map(linkFor);
@@ -64,9 +71,7 @@ export default function AppShell() {
             {user?.email || "…"}
             {user?.roleName && <small>{user.roleName}</small>}
           </span>
-          <button className="btn icon-btn btn-ghost" title="Sair" aria-label="Sair" onClick={handleLogout} disabled={logout.isPending}>
-            <LogoutIcon />
-          </button>
+          <IconButton icon={LogoutIcon} label="Sair" ghost onClick={handleLogout} disabled={logout.isPending} />
         </div>
       </aside>
 
@@ -78,12 +83,8 @@ export default function AppShell() {
               <p>{current.subtitle}</p>
             </div>
             <div className="hero-actions mobile-only">
-              <button className="btn icon-btn btn-ghost" title="Buscar" aria-label="Buscar" onClick={palette.open}>
-                <SearchIcon />
-              </button>
-              <button className="btn icon-btn btn-ghost" title="Sair" aria-label="Sair" onClick={handleLogout} disabled={logout.isPending}>
-                <LogoutIcon />
-              </button>
+              <IconButton icon={SearchIcon} label="Buscar" ghost onClick={palette.open} />
+              <IconButton icon={LogoutIcon} label="Sair" ghost onClick={handleLogout} disabled={logout.isPending} />
             </div>
           </div>
         </header>
@@ -105,7 +106,7 @@ export default function AppShell() {
             <div className="row-menu-panel nav-more-panel">
               {secondaryPages.map(({ to, label, icon: Icon }) => (
                 <NavLink key={to} to={to} className="row-menu-item">
-                  <Icon /><span>{label}</span>
+                  <Icon /><span>{label}</span>{badge(to)}
                 </NavLink>
               ))}
             </div>

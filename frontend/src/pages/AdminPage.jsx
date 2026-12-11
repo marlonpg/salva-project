@@ -5,7 +5,7 @@ import { useApproveLoginRequest, useLoginRequests, useRejectLoginRequest } from 
 import { formatDate } from "../lib/format";
 import { usePermissions } from "../lib/permissions";
 import { loginStatusLabels } from "../lib/labels";
-import { ConfirmDialog, EmptyState, SkeletonRows, Spinner, StatusTag, useToast } from "../ui";
+import { Button, ConfirmDialog, EmptyState, ErrorRetry, SkeletonRows, StatusTag, useToast } from "../ui";
 
 export default function AdminPage() {
   const toast = useToast();
@@ -50,11 +50,9 @@ export default function AdminPage() {
     <>
       {canUsers && (
       <>
-      <section className="toolbar" style={{ gridTemplateColumns: "1fr auto" }}>
-        <h2>Solicitações de Acesso</h2>
-        <button className="btn" onClick={refresh} disabled={requestsQuery.isFetching}>
-          {requestsQuery.isFetching && <Spinner />}{requestsQuery.isFetching ? "Atualizando..." : "Atualizar"}
-        </button>
+      <section className="section-header">
+        <h2>Solicitações de acesso</h2>
+        <Button onClick={refresh} busy={requestsQuery.isFetching} busyLabel="Atualizando...">Atualizar</Button>
       </section>
       <p className="tab-intro">
         Quem você aprova entra com o perfil padrão. Ajuste o perfil e as permissões em Usuários.
@@ -62,17 +60,12 @@ export default function AdminPage() {
 
       <section className="table-section">
         {requestsQuery.isPending && <SkeletonRows rows={4} />}
-        {requestsQuery.isError && (
-          <div className="state-message error error-retry">
-            <span>{requestsQuery.error.message}</span>
-            <button type="button" className="btn btn-sm" onClick={() => requestsQuery.refetch()}>Tentar novamente</button>
-          </div>
-        )}
+        <ErrorRetry query={requestsQuery} />
         {requestsQuery.isSuccess && !requests.length && (
           <EmptyState title="Nenhuma solicitação" hint="Novos pedidos de acesso aparecerão aqui." />
         )}
         {requestsQuery.isSuccess && requests.length > 0 && (
-          <table className="records-table" style={{ minWidth: 720 }}>
+          <table className="records-table fit">
             <thead>
               <tr>
                 <th>Email</th>
@@ -93,15 +86,13 @@ export default function AdminPage() {
                     <div className="actions">
                       {req.status === "PENDING" ? (
                         <>
-                          <button className="btn btn-primary btn-sm" onClick={() => approve(req)} disabled={busyId === req.id}>
-                            {busyId === req.id && approveMutation.isPending ? <Spinner /> : "Aprovar"}
-                          </button>
-                          <button className="btn danger btn-sm" onClick={() => setRejectId(req.id)} disabled={busyId === req.id}>
-                            Rejeitar
-                          </button>
+                          <Button variant="primary" size="sm" onClick={() => approve(req)} busy={busyId === req.id && approveMutation.isPending} disabled={busyId === req.id}>
+                            Aprovar
+                          </Button>
+                          <Button variant="danger-outline" size="sm" onClick={() => setRejectId(req.id)} disabled={busyId === req.id}>Rejeitar</Button>
                         </>
                       ) : (
-                        <span style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
+                        <span className="muted">
                           {req.status === "APPROVED" ? "✓ Aprovado" : "✗ Rejeitado"}
                         </span>
                       )}

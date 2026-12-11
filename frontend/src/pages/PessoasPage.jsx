@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { DeleteIcon, EditIcon, MoreIcon, PowerIcon } from "../components/icons";
+import { DeleteIcon, EditIcon, PowerIcon } from "../components/icons";
 import { usePeople, useSavePerson, useTransportRequests, useUndoableDeletePerson, useUsers } from "../hooks/queries";
 import { useClearFilters, useUrlState } from "../hooks/useUrlState";
 import { documentWarning, formatDocument } from "../lib/documents";
 import { formatDate, money } from "../lib/format";
 import { activityByPerson, formatPhone, whatsappLink } from "../lib/people";
 import {
-  AnimatedNumber, EmptyState, Modal, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useRowFlash, useToast
+  Button, EmptyState, ErrorRetry, FormActions, Modal, RowMenu, RowMenuItem, SkeletonRows, Stat, StatusTag, useDiscardGuard, useRowFlash, useToast
 } from "../ui";
 import { usePermissions } from "../lib/permissions";
 
@@ -161,31 +161,26 @@ export default function PessoasPage() {
         <select aria-label="Filtro" value={filter} onChange={(e) => setFilter(e.target.value)}>
           {Object.entries(filters).map(([key, f]) => <option key={key} value={key}>{f.label}</option>)}
         </select>
-        {canEdit && <button className="btn btn-primary" type="button" onClick={() => openForm(emptyForm)}>+ Nova pessoa</button>}
+        {canEdit && <Button variant="primary" onClick={() => openForm(emptyForm)}>+ Nova pessoa</Button>}
       </section>
 
       {hasFilters && (
         <div className="filter-bar">
           <span>{filtered.length} de {people.length} pessoas</span>
-          <button type="button" className="btn btn-sm" onClick={clearFilters}>Limpar filtros</button>
+          <Button size="sm" onClick={clearFilters}>Limpar filtros</Button>
         </div>
       )}
 
       <section className="stats">
-        <div className="stat"><span>Pessoas ativas</span><b><AnimatedNumber value={stats.active} /></b></div>
-        <div className="stat"><span>Requerentes</span><b><AnimatedNumber value={stats.requesters} /></b></div>
-        <div className="stat"><span>Na equipe</span><b><AnimatedNumber value={stats.team} /></b></div>
-        <div className={`stat${stats.noContact ? " stat-warn" : ""}`}><span>Sem telefone/email</span><b><AnimatedNumber value={stats.noContact} /></b></div>
+        <Stat label="Pessoas ativas" value={stats.active} />
+        <Stat label="Requerentes" value={stats.requesters} />
+        <Stat label="Na equipe" value={stats.team} />
+        <Stat label="Sem telefone/email" value={stats.noContact} tone="warn" />
       </section>
 
       <section className="table-section">
         {peopleQuery.isPending && <SkeletonRows />}
-        {peopleQuery.isError && (
-          <div className="state-message error error-retry">
-            <span>{peopleQuery.error.message}</span>
-            <button type="button" className="btn btn-sm" onClick={() => peopleQuery.refetch()}>Tentar novamente</button>
-          </div>
-        )}
+        <ErrorRetry query={peopleQuery} />
         {peopleQuery.isSuccess && !filtered.length && (
           hasFilters
             ? <EmptyState title="Ninguém para esses filtros" hint="Tente outros filtros ou limpe a busca." />
@@ -241,28 +236,11 @@ export default function PessoasPage() {
                     <td data-label="Recebido na equipe" className="num">{a.asTeam ? money(a.earned) : "-"}</td>
                     <td className="actions-cell">
                       {canEdit && (
-                      <details className="row-menu">
-                        <summary className="btn icon-btn menu-trigger" aria-label={`Mais ações para ${p.name}`} title="Mais ações">
-                          <MoreIcon />
-                        </summary>
-                        <div className="row-menu-panel">
-                          <button className="row-menu-item" type="button" onClick={() => openForm(toForm(p))}>
-                            <EditIcon /><span>Editar</span>
-                          </button>
-                          <button className="row-menu-item" type="button" onClick={() => toggleActive(p)}>
-                            <PowerIcon /><span>{p.active ? "Desativar" : "Reativar"}</span>
-                          </button>
-                          <button
-                            className="row-menu-item danger-text"
-                            type="button"
-                            onClick={() => remove(p)}
-                            disabled={linked}
-                            title={linked ? "Tem solicitações: desative em vez de excluir" : undefined}
-                          >
-                            <DeleteIcon /><span>Excluir</span>
-                          </button>
-                        </div>
-                      </details>
+                      <RowMenu label={p.name}>
+                          <RowMenuItem icon={EditIcon} onClick={() => openForm(toForm(p))}>Editar</RowMenuItem>
+                          <RowMenuItem icon={PowerIcon} onClick={() => toggleActive(p)}>{p.active ? "Desativar" : "Reativar"}</RowMenuItem>
+                          <RowMenuItem icon={DeleteIcon} danger onClick={() => remove(p)} disabled={linked} title={linked ? "Tem solicitações: desative em vez de excluir" : undefined}>Excluir</RowMenuItem>
+                        </RowMenu>
                       )}
                     </td>
                   </tr>
@@ -339,12 +317,7 @@ export default function PessoasPage() {
             <small className="field-hint">Documento e email preenchem automaticamente as novas solicitações desta pessoa.</small>
           )}
 
-          <div className="form-actions">
-            <button type="button" className="btn" onClick={closeModal} disabled={saveMutation.isPending}>Cancelar</button>
-            <button type="submit" className="btn btn-primary" disabled={saveMutation.isPending}>
-              {saveMutation.isPending && <Spinner />}{saveMutation.isPending ? "Salvando..." : "Salvar"}
-            </button>
-          </div>
+          <FormActions onCancel={closeModal} busy={saveMutation.isPending} />
         </form>
       </Modal>
 

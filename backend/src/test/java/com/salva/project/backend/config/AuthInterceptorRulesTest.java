@@ -84,6 +84,16 @@ class AuthInterceptorRulesTest {
 	}
 
 	@Test
+	void invoicesAndNotificationsAreSeparatePermissions() {
+		Set<Permission> invoices = EnumSet.of(Permission.INVOICES_MANAGE);
+		assertTrue(allowed(invoices, "GET", "/api/invoices"));
+		assertTrue(allowed(invoices, "POST", "/api/invoices/prepare"));
+		assertFalse(allowed(invoices, "POST", "/api/notifications/1/send"));
+		assertTrue(allowed(EnumSet.of(Permission.NOTIFICATIONS_MANAGE), "POST", "/api/notifications/1/send"));
+		assertFalse(allowed(EnumSet.of(Permission.REQUESTS_EDIT), "GET", "/api/invoices"));
+	}
+
+	@Test
 	void prefixesDoNotLeakIntoSimilarNames() {
 		// "/api/people-export" is not "/api/people"
 		assertNull(AuthInterceptor.required("GET", "/api/people-export"));

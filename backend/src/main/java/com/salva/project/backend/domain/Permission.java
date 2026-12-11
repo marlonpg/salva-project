@@ -19,7 +19,11 @@ public enum Permission {
 	BACKUPS_MANAGE,
 	IMPORT_SHEET,
 	/** Fill and print the authorization terms (Termos) as PDF. */
-	AGREEMENTS_GENERATE;
+	AGREEMENTS_GENERATE,
+	/** Notas fiscais: prepare the monthly requests to the team, record and attach invoices. */
+	INVOICES_MANAGE,
+	/** Review, edit and approve the messages the system sends (Notificações). */
+	NOTIFICATIONS_MANAGE;
 
 	/** The VIEW permission an EDIT permission includes, or null. */
 	public Permission impliedView() {

@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { DeleteIcon, EditIcon, MoreIcon } from "../components/icons";
+import { DeleteIcon, EditIcon } from "../components/icons";
 import { useMedications, useSaveMedication, useUndoableDeleteMedication } from "../hooks/queries";
 import { useClearFilters, useUrlState } from "../hooks/useUrlState";
 import { formatDate } from "../lib/format";
 import { expiryInfo, formatQty, unitOptions } from "../lib/medications";
 import {
-  AnimatedNumber, EmptyState, Modal, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useRowFlash, useToast
+  Button, EmptyState, ErrorRetry, FormActions, Modal, RowMenu, RowMenuItem, SkeletonRows, Stat, StatusTag, useDiscardGuard, useRowFlash, useToast
 } from "../ui";
 import { usePermissions } from "../lib/permissions";
 
@@ -165,31 +165,26 @@ export default function EstoquePage() {
         <select aria-label="Filtro" value={filter} onChange={(e) => setFilter(e.target.value)}>
           {Object.entries(filters).map(([key, f]) => <option key={key} value={key}>{f.label}</option>)}
         </select>
-        {canEdit && <button className="btn btn-primary" type="button" onClick={() => openForm(emptyForm)}>+ Novo medicamento</button>}
+        {canEdit && <Button variant="primary" onClick={() => openForm(emptyForm)}>+ Novo medicamento</Button>}
       </section>
 
       {hasFilters && (
         <div className="filter-bar">
           <span>{filtered.length} de {medications.length} medicamentos</span>
-          <button type="button" className="btn btn-sm" onClick={clearFilters}>Limpar filtros</button>
+          <Button size="sm" onClick={clearFilters}>Limpar filtros</Button>
         </div>
       )}
 
       <section className="stats">
-        <div className="stat"><span>Itens no estoque</span><b><AnimatedNumber value={stats.count} /></b></div>
-        <div className="stat stat-warn"><span>Vencendo em 30 dias</span><b><AnimatedNumber value={stats.expiring} /></b></div>
-        <div className="stat stat-warn"><span>Vencidos (com sobra)</span><b><AnimatedNumber value={stats.expired} /></b></div>
-        <div className="stat"><span>Esgotados</span><b><AnimatedNumber value={stats.empty} /></b></div>
+        <Stat label="Itens no estoque" value={stats.count} />
+        <Stat label="Vencendo em 30 dias" value={stats.expiring} tone="warn" />
+        <Stat label="Vencidos (com sobra)" value={stats.expired} tone="warn" />
+        <Stat label="Esgotados" value={stats.empty} />
       </section>
 
       <section className="table-section">
         {medicationsQuery.isPending && <SkeletonRows />}
-        {medicationsQuery.isError && (
-          <div className="state-message error error-retry">
-            <span>{medicationsQuery.error.message}</span>
-            <button type="button" className="btn btn-sm" onClick={() => medicationsQuery.refetch()}>Tentar novamente</button>
-          </div>
-        )}
+        <ErrorRetry query={medicationsQuery} />
         {medicationsQuery.isSuccess && !filtered.length && (
           hasFilters
             ? <EmptyState title="Nenhum medicamento para esses filtros" hint="Tente outros filtros ou limpe a busca." />
@@ -245,25 +240,10 @@ export default function EstoquePage() {
                       </td>
                       <td className="actions-cell">
                         {canEdit && (
-                        <details className="row-menu">
-                          <summary className="btn icon-btn menu-trigger" aria-label={`Mais ações para ${med.name}`} title="Mais ações">
-                            <MoreIcon />
-                          </summary>
-                          <div className="row-menu-panel">
-                            <button className="row-menu-item" type="button" onClick={() => openForm(toForm(med))}>
-                              <EditIcon /><span>Editar</span>
-                            </button>
-                            <button
-                              className="row-menu-item danger-text"
-                              type="button"
-                              onClick={() => remove(med)}
-                              disabled={med.usages.length > 0}
-                              title={med.usages.length > 0 ? "Usado em transportes: não pode ser excluído" : undefined}
-                            >
-                              <DeleteIcon /><span>Excluir</span>
-                            </button>
-                          </div>
-                        </details>
+                        <RowMenu label={med.name}>
+                            <RowMenuItem icon={EditIcon} onClick={() => openForm(toForm(med))}>Editar</RowMenuItem>
+                            <RowMenuItem icon={DeleteIcon} danger onClick={() => remove(med)} disabled={med.usages.length > 0} title={med.usages.length > 0 ? "Usado em transportes: não pode ser excluído" : undefined}>Excluir</RowMenuItem>
+                          </RowMenu>
                         )}
                       </td>
                     </tr>
@@ -360,12 +340,7 @@ export default function EstoquePage() {
             </label>
           </div>
 
-          <div className="form-actions">
-            <button type="button" className="btn" onClick={closeModal} disabled={saveMutation.isPending}>Cancelar</button>
-            <button type="submit" className="btn btn-primary" disabled={saveMutation.isPending}>
-              {saveMutation.isPending && <Spinner />}{saveMutation.isPending ? "Salvando..." : "Salvar"}
-            </button>
-          </div>
+          <FormActions onCancel={closeModal} busy={saveMutation.isPending} />
         </form>
       </Modal>
 

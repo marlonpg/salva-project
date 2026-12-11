@@ -416,3 +416,116 @@ export function useGenerateAgreement() {
     mutationFn: (payload) => api("/agreements/pdf", { method: "POST", body: payload, blob: true, fallbackError: "Falha ao gerar o PDF" })
   });
 }
+
+/* ---------- Notas fiscais ---------- */
+
+const invoiceKeys = {
+  all: ["invoices"],
+  list: (direction) => ["invoices", direction],
+  clientPending: ["invoices", "client-pending"]
+};
+
+/** direction: FROM_TEAM (notas da equipe) or TO_CLIENT (notas emitidas para clientes). */
+export function useInvoices(direction) {
+  return useQuery({
+    queryKey: invoiceKeys.list(direction),
+    queryFn: () => api(`/invoices?direction=${direction}`, { fallbackError: "Falha ao carregar notas fiscais" }),
+    select: hidePendingDeletes(invoiceKeys.list(direction))
+  });
+}
+
+export function useClientPendingInvoices() {
+  return useQuery({
+    queryKey: invoiceKeys.clientPending,
+    queryFn: () => api("/invoices/client-pending", { fallbackError: "Falha ao carregar notas pendentes" })
+  });
+}
+
+function useInvoiceMutation(mutationFn, alsoRefresh = []) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => Promise.all([invoiceKeys.all, ...alsoRefresh].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+  });
+}
+
+/** month "2026-11" -> { created, alreadyPrepared, withoutEmail, unlinkedRows } */
+export const usePrepareInvoices = () => useInvoiceMutation(
+  (month) => api("/invoices/prepare", { method: "POST", body: { month }, fallbackError: "Falha ao preparar o mês" }),
+  [notificationKeys.all]
+);
+
+export const useUpdateInvoice = () => useInvoiceMutation(
+  ({ id, payload }) => api(`/invoices/${id}`, { method: "PUT", body: payload, fallbackError: "Falha ao salvar a nota" })
+);
+
+/** remove(invoice, { toast, message, errorMessage }) with a 6s undo window, like the other lists. */
+export const useUndoableDeleteInvoice = (direction) =>
+  useUndoableDelete(invoiceKeys.list(direction), (id) => `/invoices/${id}`, [invoiceKeys.clientPending, notificationKeys.all]);
+
+export const useUploadInvoiceFile = () => useInvoiceMutation(({ id, file }) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  return api(`/invoices/${id}/files`, { method: "POST", formData, fallbackError: "Falha ao enviar o arquivo" });
+});
+
+export const useDeleteInvoiceFile = () => useInvoiceMutation(
+  ({ id, fileId }) => api(`/invoices/${id}/files/${fileId}`, { method: "DELETE", fallbackError: "Falha ao excluir o arquivo" })
+);
+
+export const downloadInvoiceFile = (id, fileId) =>
+  api(`/invoices/${id}/files/${fileId}`, { blob: true, fallbackError: "Falha ao baixar o arquivo" });
+
+/** Records the nota issued to a client and optionally changes the request status. */
+export const useIssueClientInvoice = () => useInvoiceMutation(
+  (payload) => api("/invoices/client", { method: "POST", body: payload, fallbackError: "Falha ao registrar a nota" }),
+  [keys.requests]
+);
+
+/* ---------- Notificações ---------- */
+
+const notificationKeys = {
+  all: ["notifications"],
+  pendingCount: ["notifications", "pending-count"]
+};
+
+export function useNotifications() {
+  return useQuery({
+    queryKey: notificationKeys.all,
+    queryFn: () => api("/notifications", { fallbackError: "Falha ao carregar notificações" })
+  });
+}
+
+/** Messages waiting for approval (badge in the menu). */
+export function usePendingNotificationCount({ enabled = true } = {}) {
+  return useQuery({
+    enabled,
+    queryKey: notificationKeys.pendingCount,
+    queryFn: () => api("/notifications/pending-count"),
+    select: (data) => data?.pending ?? 0,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000
+  });
+}
+
+function useNotificationMutation(mutationFn) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    // sending moves the invoice from "pendente" to "solicitada"
+    onSuccess: () => Promise.all([notificationKeys.all, invoiceKeys.all, keys.people]
+      .map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+  });
+}
+
+export const useUpdateNotification = () => useNotificationMutation(
+  ({ id, payload }) => api(`/notifications/${id}`, { method: "PUT", body: payload, fallbackError: "Falha ao salvar a mensagem" })
+);
+
+export const useSendNotification = () => useNotificationMutation(
+  (id) => api(`/notifications/${id}/send`, { method: "POST", fallbackError: "Falha ao enviar" })
+);
+
+export const useDiscardNotification = () => useNotificationMutation(
+  (id) => api(`/notifications/${id}/discard`, { method: "POST", fallbackError: "Falha ao descartar" })
+);

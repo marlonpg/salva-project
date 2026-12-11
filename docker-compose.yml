@@ -12,6 +12,7 @@ services:
       # values come from the gitignored .env file next to this compose file
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
       SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+      COMPANY_CNPJ: ${COMPANY_CNPJ:-}
       APP_JWT_SECRET: ${APP_JWT_SECRET:?APP_JWT_SECRET must be set in .env}
       # address used in the login links sent by email (start-salva.ps1 sets it to this machine's network IP)
       APP_FRONTEND_URL: ${APP_FRONTEND_URL:-https://localhost:5443}

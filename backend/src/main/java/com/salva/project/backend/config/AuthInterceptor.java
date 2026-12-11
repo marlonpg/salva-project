@@ -110,6 +110,12 @@ public class AuthInterceptor implements HandlerInterceptor {
 		if (under(path, "/api/agreements")) {
 			return EnumSet.of(Permission.AGREEMENTS_GENERATE);
 		}
+		if (under(path, "/api/invoices")) {
+			return EnumSet.of(Permission.INVOICES_MANAGE);
+		}
+		if (under(path, "/api/notifications")) {
+			return EnumSet.of(Permission.NOTIFICATIONS_MANAGE);
+		}
 		if (under(path, "/api/import")) {
 			return EnumSet.of(Permission.IMPORT_SHEET);
 		}

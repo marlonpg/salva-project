@@ -9,6 +9,8 @@ import DespesasPage from "./pages/DespesasPage";
 import EstoquePage from "./pages/EstoquePage";
 import LoginPage from "./pages/LoginPage";
 import NoAccessPage from "./pages/NoAccessPage";
+import NotasFiscaisPage from "./pages/NotasFiscaisPage";
+import NotificacoesPage from "./pages/NotificacoesPage";
 import PessoasPage from "./pages/PessoasPage";
 import SolicitacoesPage from "./pages/SolicitacoesPage";
 import StatusesPage from "./pages/StatusesPage";
@@ -23,6 +25,8 @@ const components = {
   "/estoque": EstoquePage,
   "/pessoas": PessoasPage,
   "/termos": TermosPage,
+  "/notas-fiscais": NotasFiscaisPage,
+  "/notificacoes": NotificacoesPage,
   "/status": StatusesPage,
   "/usuarios": UsuariosPage,
   "/admin": AdminPage

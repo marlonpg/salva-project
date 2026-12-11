@@ -121,7 +121,8 @@ public class MedicationService {
 	private MedicationPayload toPayload(Medication m, List<TransportRequestMedication> usages) {
 		BigDecimal used = usages.stream().map(TransportRequestMedication::getQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
 		List<MedicationUsagePayload> usagePayloads = usages.stream()
-			.sorted(Comparator.comparing((TransportRequestMedication u) -> u.getTransportRequest().getServiceDate()).reversed())
+			.sorted(Comparator.comparing((TransportRequestMedication u) -> u.getTransportRequest().getServiceDate(),
+				Comparator.nullsFirst(Comparator.<java.time.LocalDate>naturalOrder())).reversed())
 			.map(u -> new MedicationUsagePayload(
 				u.getTransportRequest().getId(),
 				u.getTransportRequest().getServiceDate(),

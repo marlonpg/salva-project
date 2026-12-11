@@ -83,19 +83,17 @@ public class TransportRequestService {
 	private void applyPayload(TransportRequest entity, TransportRequestPayload payload) {
 		statusService.validateForRequest(payload.status(), entity.getStatus());
 		entity.setStatus(payload.status());
-		entity.setDescription(payload.description());
+		// everything but the status is optional: old cases often lack CPF, email, date or values
+		entity.setDescription(payload.description() != null ? payload.description().trim() : "");
 		Person requester = personService.resolve(payload.requester(), payload.requesterIdNumber(), payload.requesterEmail());
-		if (requester == null) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o requerente.");
-		}
 		entity.setRequesterPerson(requester);
-		entity.setRequester(requester.getName());
+		entity.setRequester(requester != null ? requester.getName() : "");
 		entity.setRequesterIdNumber(payload.requesterIdNumber() != null ? payload.requesterIdNumber() : "");
 		entity.setRequesterEmail(payload.requesterEmail() != null ? payload.requesterEmail() : "");
 		entity.setServiceDate(payload.serviceDate());
-		entity.setAmount(payload.amount());
-		entity.setTax(payload.tax());
-		entity.setExtraCost(payload.extraCost());
+		entity.setAmount(orZero(payload.amount()));
+		entity.setTax(orZero(payload.tax()));
+		entity.setExtraCost(orZero(payload.extraCost()));
 		if (payload.createdAt() != null) {
 			entity.setCreatedAt(payload.createdAt());
 		}
@@ -180,6 +178,7 @@ public class TransportRequestService {
 			return List.of();
 		}
 		return teamPayload.stream()
+			.filter(member -> member.personName() != null && !member.personName().isBlank())
 			.map(member -> {
 				TransportRequestTeam entity = new TransportRequestTeam();
 				entity.setId(member.id());
@@ -187,7 +186,7 @@ public class TransportRequestService {
 				entity.setPerson(person);
 				entity.setPersonName(person != null ? person.getName() : member.personName());
 				entity.setRole(member.role());
-				entity.setAmount(member.amount());
+				entity.setAmount(orZero(member.amount()));
 				return entity;
 			})
 			.toList();
@@ -231,5 +230,9 @@ public class TransportRequestService {
 				.map(p -> new TransportRequestPaymentPayload(p.getId(), p.getPaidOn(), p.getAmount(), p.getMethod(), p.getNote()))
 				.toList()
 		);
+	}
+
+	private static BigDecimal orZero(BigDecimal value) {
+		return value != null ? value : BigDecimal.ZERO;
 	}
 }

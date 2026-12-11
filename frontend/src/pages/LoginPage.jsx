@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, session } from "../lib/api";
-import { Spinner } from "../ui";
+import { Button, Spinner } from "../ui";
 
 function LockIcon() {
   return (
@@ -92,8 +92,8 @@ export default function LoginPage({ onSuccess }) {
       <div className="login-card">
         <header className="login-brand">
           <div className="login-logo"><LockIcon /></div>
-          <h1 style={{ margin: 0 }}>Acesso ao Sistema</h1>
-          <p style={{ color: "var(--muted)", margin: "6px 0 0" }}>
+          <h1>Acesso ao sistema</h1>
+          <p>
             {mode === "verify" ? "Digite o código de 6 dígitos" : "Digite seu email para solicitar acesso"}
           </p>
         </header>
@@ -102,11 +102,11 @@ export default function LoginPage({ onSuccess }) {
           {mode === "verifying" ? (
             <div className="verifying" role="status">
               <Spinner />
-              <p style={{ margin: 0 }}>Verificando seu acesso...</p>
+              <p>Verificando seu acesso...</p>
             </div>
           ) : mode === "request" ? (
             <form className="editor-form" onSubmit={handleRequestAccess} key="request">
-              <h2>Solicitar Acesso</h2>
+              <h2>Solicitar acesso</h2>
               <input
                 type="email"
                 autoComplete="email"
@@ -119,13 +119,11 @@ export default function LoginPage({ onSuccess }) {
                 required
               />
               {error && <p className="state-message error" role="alert">{error}</p>}
-              <button type="submit" className="btn btn-primary" disabled={loading}>
-                {loading && <Spinner />}{loading ? "Enviando..." : "Enviar Código"}
-              </button>
+              <Button variant="primary" type="submit" busy={loading} busyLabel="Enviando...">Enviar código</Button>
             </form>
           ) : (
             <form className="editor-form" onSubmit={handleVerifyCode} key="verify">
-              <h2>Verificar Código</h2>
+              <h2>Verificar código</h2>
               {message && <p className="state-message success" role="status">{message}</p>}
               <input
                 className="code-input"
@@ -141,17 +139,8 @@ export default function LoginPage({ onSuccess }) {
                 maxLength="6"
               />
               {error && <p className="state-message error" role="alert">{error}</p>}
-              <button type="submit" className="btn btn-primary" disabled={loading}>
-                {loading && <Spinner />}{loading ? "Verificando..." : "Verificar"}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => { setMode("request"); setError(""); setMessage(""); }}
-                disabled={loading}
-              >
-                Voltar
-              </button>
+              <Button variant="primary" type="submit" busy={loading} busyLabel="Verificando...">Verificar</Button>
+              <Button onClick={() => { setMode("request"); setError(""); setMessage(""); }} disabled={loading}>Voltar</Button>
             </form>
           )}
         </section>

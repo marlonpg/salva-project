@@ -48,3 +48,30 @@ export function nextSort(current, key, type) {
     ? { ...current, dir: current.dir === "desc" ? "asc" : "desc" }
     : { key, type, dir: "desc" };
 }
+
+/** Today as "YYYY-MM-DD" in local time (what <input type="date"> uses). */
+export function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** An instant as "10/12/2026 14:30", or "-". */
+export function formatDateTime(instant) {
+  return instant ? new Date(instant).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "-";
+}
+
+/** "820 B", "12.4 KB", "1.2 MB". */
+export function fileSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** "há poucos minutos", "há 3 h", "há 2 dias". */
+export function relativeAge(instant) {
+  const hours = (Date.now() - new Date(instant).getTime()) / 36e5;
+  if (hours < 1) return "há poucos minutos";
+  if (hours < 24) return `há ${Math.floor(hours)} h`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "há 1 dia" : `há ${days} dias`;
+}

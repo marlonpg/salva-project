@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { money } from "../lib/format";
 import { monthLabel } from "../lib/finance";
+import { Button } from "../ui";
 
 const HEIGHT = 240;
 const MARGIN = { top: 12, right: 8, bottom: 30, left: 64 };
@@ -78,14 +79,12 @@ export default function MonthlyChart({ months, selectedKey, onSelect }) {
             <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>
           ))}
         </div>
-        <button type="button" className="btn btn-sm" onClick={() => setShowTable((v) => !v)}>
-          {showTable ? "Ver gráfico" : "Ver tabela"}
-        </button>
+        <Button size="sm" onClick={() => setShowTable((v) => !v)}>{showTable ? "Ver gráfico" : "Ver tabela"}</Button>
       </div>
 
       {showTable ? (
         <div className="table-section chart-table">
-          <table className="records-table" style={{ minWidth: 0 }}>
+          <table className="records-table fit">
             <thead><tr><th>Mês</th><th>Serviços</th><th>Receita</th><th>Lucro líquido</th></tr></thead>
             <tbody>
               {months.map((m) => (

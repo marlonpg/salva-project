@@ -3,18 +3,14 @@ import { useSearchParams } from "react-router-dom";
 import AgreementStatus from "../components/AgreementStatus";
 import { useAgreementStatus, useGenerateAgreement, usePeople, useTransportRequests } from "../hooks/queries";
 import { documentWarning, formatDocument } from "../lib/documents";
-import { dateSortKey } from "../lib/format";
+import { dateSortKey, todayIso as today } from "../lib/format";
 import { findPersonByName, formatPhone } from "../lib/people";
 import { usePermissions } from "../lib/permissions";
-import { Spinner, useToast } from "../ui";
+import { Button, useToast } from "../ui";
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
   "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 
 const emptyForm = () => ({
   tutor: "", cpf: "", telefone: "", email: "",
@@ -275,10 +271,8 @@ export default function TermosPage() {
         </fieldset>
 
         <div className="form-actions">
-          <button type="button" className="btn" onClick={startOver} disabled={generate.isPending}>Limpar</button>
-          <button type="submit" className="btn btn-primary" disabled={generate.isPending || generatorDown}>
-            {generate.isPending && <Spinner />}{generate.isPending ? "Gerando..." : "Gerar PDF"}
-          </button>
+          <Button onClick={startOver} disabled={generate.isPending}>Limpar</Button>
+          <Button variant="primary" type="submit" busy={generate.isPending} busyLabel="Gerando..." disabled={generate.isPending || generatorDown}>Gerar PDF</Button>
         </div>
       </form>
 
@@ -291,9 +285,9 @@ export default function TermosPage() {
             <div className="termos-result-actions">
               <a className="btn btn-primary" href={result.url} target="_blank" rel="noreferrer">Abrir PDF</a>
               <a className="btn" href={result.url} download={result.file.name}>Baixar</a>
-              {canShare && <button type="button" className="btn" onClick={share}>Compartilhar</button>}
+              {canShare && <Button onClick={share}>Compartilhar</Button>}
             </div>
-            <button type="button" className="btn btn-sm" onClick={startOver}>Novo termo</button>
+            <Button size="sm" onClick={startOver}>Novo termo</Button>
           </section>
         )}
       </aside>

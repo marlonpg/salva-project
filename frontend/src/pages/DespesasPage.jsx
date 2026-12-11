@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { CheckIcon, DeleteIcon, EditIcon, MoreIcon } from "../components/icons";
+import { CheckIcon, DeleteIcon, EditIcon } from "../components/icons";
 import SortTh from "../components/SortTh";
 import { useExpenses, useSaveExpense, useToggleExpensePaid, useUndoableDeleteExpense } from "../hooks/queries";
 import { useClearFilters, useUrlSort, useUrlState } from "../hooks/useUrlState";
 import { formatDate, money, sortList } from "../lib/format";
 import { categoryLabels, expenseCategories, expenseTypes, typeLabels } from "../lib/labels";
 import {
-  AnimatedNumber, EmptyState, Modal, MoneyInput, SkeletonRows, Spinner, StatusTag, useDiscardGuard, useRowFlash, useToast
+  Button, EmptyState, ErrorRetry, FormActions, Modal, MoneyInput, RowMenu, RowMenuItem, SkeletonRows, Stat, StatusTag, useDiscardGuard, useRowFlash, useToast
 } from "../ui";
 import { usePermissions } from "../lib/permissions";
 
@@ -159,7 +159,7 @@ export default function DespesasPage() {
           <option value="SIM">Pago</option>
           <option value="NAO">Pendente</option>
         </select>
-        {canEdit && <button className="btn btn-primary" onClick={openNewModal}>+ Nova Despesa</button>}
+        {canEdit && <Button variant="primary" onClick={openNewModal}>+ Nova despesa</Button>}
       </section>
 
       <section className="period-filters">
@@ -170,29 +170,24 @@ export default function DespesasPage() {
       {hasFilters && (
         <div className="filter-bar">
           <span>{filteredExpenses.length} de {expenses.length} despesas</span>
-          <button type="button" className="btn btn-sm" onClick={clearFilters}>Limpar filtros</button>
+          <Button size="sm" onClick={clearFilters}>Limpar filtros</Button>
         </div>
       )}
 
       <section className="stats">
-        <div className="stat"><span>Total de despesas</span><b><AnimatedNumber value={totals.count} /></b></div>
-        <div className="stat"><span>Valor total</span><b><AnimatedNumber value={totals.valor} format={money} /></b></div>
-        <div className="stat stat-accent"><span>Total pago</span><b><AnimatedNumber value={totals.pago} format={money} /></b></div>
-        <div className="stat stat-warn"><span>Total pendente</span><b><AnimatedNumber value={totals.pendente} format={money} /></b></div>
+        <Stat label="Total de despesas" value={totals.count} />
+        <Stat label="Valor total" value={totals.valor} format={money} />
+        <Stat label="Total pago" value={totals.pago} format={money} tone="accent" />
+        <Stat label="Total pendente" value={totals.pendente} format={money} tone="warn" />
       </section>
 
       <section className="table-section">
         {expensesQuery.isPending && <SkeletonRows />}
-        {expensesQuery.isError && (
-          <div className="state-message error error-retry">
-            <span>{expensesQuery.error.message}</span>
-            <button type="button" className="btn btn-sm" onClick={() => expensesQuery.refetch()}>Tentar novamente</button>
-          </div>
-        )}
+        <ErrorRetry query={expensesQuery} />
         {expensesQuery.isSuccess && !filteredExpenses.length && (
           hasFilters
             ? <EmptyState title="Nenhum resultado para esses filtros" hint="Tente outros filtros ou limpe a busca." />
-            : <EmptyState title="Nenhuma despesa ainda" hint="Registre a primeira com “+ Nova Despesa”." />
+            : <EmptyState title="Nenhuma despesa ainda" hint="Registre a primeira com “+ Nova despesa”." />
         )}
         {expensesQuery.isSuccess && filteredExpenses.length > 0 && (
           <table className="records-table">
@@ -222,25 +217,11 @@ export default function DespesasPage() {
                   </td>
                   <td className="actions-cell">
                     {canEdit && (
-                    <details className="row-menu">
-                      <summary className="btn icon-btn menu-trigger" aria-label={`Mais ações para despesa ${exp.referencia}`} title="Mais ações">
-                        <MoreIcon />
-                      </summary>
-                      <div className="row-menu-panel">
-                        <button className="row-menu-item" type="button" onClick={() => openEditModal(exp)}>
-                          <EditIcon />
-                          <span>Editar</span>
-                        </button>
-                        <button className="row-menu-item" type="button" onClick={() => togglePago(exp)}>
-                          <CheckIcon />
-                          <span>{exp.pago ? "Marcar pendente" : "Marcar pago"}</span>
-                        </button>
-                        <button className="row-menu-item danger-text" type="button" onClick={() => deleteExpense(exp)}>
-                          <DeleteIcon />
-                          <span>Excluir</span>
-                        </button>
-                      </div>
-                    </details>
+                    <RowMenu label={`despesa ${exp.referencia}`}>
+                        <RowMenuItem icon={EditIcon} onClick={() => openEditModal(exp)}>Editar</RowMenuItem>
+                        <RowMenuItem icon={CheckIcon} onClick={() => togglePago(exp)}>{exp.pago ? "Marcar pendente" : "Marcar pago"}</RowMenuItem>
+                        <RowMenuItem icon={DeleteIcon} danger onClick={() => deleteExpense(exp)}>Excluir</RowMenuItem>
+                      </RowMenu>
                     )}
                   </td>
                 </tr>
@@ -294,12 +275,7 @@ export default function DespesasPage() {
           <label className="checkbox-label">
             <input type="checkbox" checked={form.pago} onChange={(e) => setForm({ ...form, pago: e.target.checked })} /> Pago?
           </label>
-          <div className="form-actions">
-            <button type="button" className="btn" onClick={closeModal} disabled={saveMutation.isPending}>Cancelar</button>
-            <button type="submit" className="btn btn-primary" disabled={saveMutation.isPending}>
-              {saveMutation.isPending && <Spinner />}{saveMutation.isPending ? "Salvando..." : "Salvar"}
-            </button>
-          </div>
+          <FormActions onCancel={closeModal} busy={saveMutation.isPending} />
         </form>
       </Modal>
 
