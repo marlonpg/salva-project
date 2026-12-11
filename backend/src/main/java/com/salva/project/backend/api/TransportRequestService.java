@@ -43,54 +43,77 @@ public class TransportRequestService {
 		this.personService = personService;
 	}
 
+	/** The transports this viewer may see, with money removed when they may not see it. */
 	@Transactional(readOnly = true)
-	public List<TransportRequestPayload> findAll() {
+	public List<TransportRequestPayload> findAll(Viewer viewer) {
 		return repository.findAll().stream()
 			.map(this::toPayload)
+			.filter(r -> RequestVisibility.visible(r, viewer))
+			.map(r -> RequestVisibility.redact(r, viewer))
 			.toList();
 	}
 
 	@Transactional(readOnly = true)
-	public TransportRequestPayload findById(Long id) {
-		TransportRequest entity = repository.findById(id)
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transport request not found: " + id));
-		return toPayload(entity);
+	public TransportRequestPayload findById(Long id, Viewer viewer) {
+		return RequestVisibility.redact(visiblePayload(id, viewer), viewer);
 	}
 
 	@Transactional
-	public TransportRequestPayload create(TransportRequestPayload payload) {
+	public TransportRequestPayload create(TransportRequestPayload payload, Viewer viewer) {
+		if (!viewer.seesAll()) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Você só pode editar os seus transportes.");
+		}
 		TransportRequest entity = new TransportRequest();
-		applyPayload(entity, payload);
-		return toPayload(repository.save(entity));
+		applyPayload(entity, payload, viewer.editsEverything());
+		return RequestVisibility.redact(toPayload(repository.save(entity)), viewer);
+	}
+
+	/**
+	 * Saves a transport. Someone who sees only their own trips may change its details (status, date,
+	 * description, medications) but not the team, values, payments or requester: those stay as they are.
+	 */
+	@Transactional
+	public TransportRequestPayload update(Long id, TransportRequestPayload payload, Viewer viewer) {
+		visiblePayload(id, viewer);
+		TransportRequest entity = repository.findById(id).orElseThrow();
+		applyPayload(entity, payload, viewer.editsEverything());
+		return RequestVisibility.redact(toPayload(repository.save(entity)), viewer);
 	}
 
 	@Transactional
-	public TransportRequestPayload update(Long id, TransportRequestPayload payload) {
-		TransportRequest entity = repository.findById(id)
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transport request not found: " + id));
-		applyPayload(entity, payload);
-		return toPayload(repository.save(entity));
-	}
-
-	@Transactional
-	public void delete(Long id) {
+	public void delete(Long id, Viewer viewer) {
+		if (!viewer.seesAll()) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só quem vê todas as solicitações pode excluir.");
+		}
 		if (!repository.existsById(id)) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Transport request not found: " + id);
 		}
 		repository.deleteById(id);
 	}
 
-	private void applyPayload(TransportRequest entity, TransportRequestPayload payload) {
+	/** Not found also when it exists but is someone else's: don't reveal what you can't see. */
+	private TransportRequestPayload visiblePayload(Long id, Viewer viewer) {
+		return repository.findById(id)
+			.map(this::toPayload)
+			.filter(r -> RequestVisibility.visible(r, viewer))
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Solicitação não encontrada: " + id));
+	}
+
+	private void applyPayload(TransportRequest entity, TransportRequestPayload payload, boolean everything) {
 		statusService.validateForRequest(payload.status(), entity.getStatus());
 		entity.setStatus(payload.status());
 		// everything but the status is optional: old cases often lack CPF, email, date or values
 		entity.setDescription(payload.description() != null ? payload.description().trim() : "");
+		entity.setServiceDate(payload.serviceDate());
+		entity.setMedications(toMedicationEntities(payload.medications(), entity.getId()));
+		if (!everything) {
+			return;
+		}
 		Person requester = personService.resolve(payload.requester(), payload.requesterIdNumber(), payload.requesterEmail());
 		entity.setRequesterPerson(requester);
 		entity.setRequester(requester != null ? requester.getName() : "");
 		entity.setRequesterIdNumber(payload.requesterIdNumber() != null ? payload.requesterIdNumber() : "");
 		entity.setRequesterEmail(payload.requesterEmail() != null ? payload.requesterEmail() : "");
-		entity.setServiceDate(payload.serviceDate());
 		entity.setAmount(orZero(payload.amount()));
 		entity.setTax(orZero(payload.tax()));
 		entity.setExtraCost(orZero(payload.extraCost()));
@@ -101,7 +124,6 @@ public class TransportRequestService {
 			entity.setUpdatedAt(payload.updatedAt());
 		}
 		entity.setTeam(toTeamEntities(payload.team()));
-		entity.setMedications(toMedicationEntities(payload.medications(), entity.getId()));
 		entity.setPayments(toPaymentEntities(payload.payments(), payload.amount()));
 	}
 

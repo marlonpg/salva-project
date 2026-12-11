@@ -83,7 +83,8 @@ public class AuthInterceptor implements HandlerInterceptor {
 			return read ? EnumSet.of(Permission.REQUESTS_VIEW, Permission.DASHBOARD_VIEW) : EnumSet.of(Permission.REQUESTS_EDIT);
 		}
 		if (under(path, "/api/expenses")) {
-			return read ? EnumSet.of(Permission.EXPENSES_VIEW, Permission.DASHBOARD_VIEW) : EnumSet.of(Permission.EXPENSES_EDIT);
+			// the dashboard shows business results only to users who may see money
+			return read ? EnumSet.of(Permission.EXPENSES_VIEW, Permission.FINANCE_VIEW) : EnumSet.of(Permission.EXPENSES_EDIT);
 		}
 		if (under(path, "/api/medications")) {
 			// requests show which medications they used; the dashboard warns about expiring stock

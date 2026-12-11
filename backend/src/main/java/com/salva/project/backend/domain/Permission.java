@@ -8,6 +8,10 @@ public enum Permission {
 	DASHBOARD_VIEW,
 	REQUESTS_VIEW,
 	REQUESTS_EDIT,
+	/** See every transport. Without it a user sees (and edits) only the ones they take part in. */
+	REQUESTS_VIEW_ALL,
+	/** See money: values, taxes, costs, payments, everyone's share, the business results. */
+	FINANCE_VIEW,
 	EXPENSES_VIEW,
 	EXPENSES_EDIT,
 	STOCK_VIEW,

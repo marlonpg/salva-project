@@ -26,31 +26,31 @@ public class TransportRequestController {
 	}
 
 	@GetMapping
-	public List<TransportRequestPayload> findAll() {
-		return service.findAll();
+	public List<TransportRequestPayload> findAll(Viewer viewer) {
+		return service.findAll(viewer);
 	}
 
 	@GetMapping("/{id}")
-	public TransportRequestPayload findById(@PathVariable Long id) {
-		return service.findById(id);
+	public TransportRequestPayload findById(@PathVariable Long id, Viewer viewer) {
+		return service.findById(id, viewer);
 	}
 
 	@PostMapping
-	public ResponseEntity<TransportRequestPayload> create(@RequestBody TransportRequestPayload payload) {
-		TransportRequestPayload created = service.create(payload);
+	public ResponseEntity<TransportRequestPayload> create(@RequestBody TransportRequestPayload payload, Viewer viewer) {
+		TransportRequestPayload created = service.create(payload, viewer);
 		return ResponseEntity
 			.created(URI.create("/api/transport-requests/" + created.id()))
 			.body(created);
 	}
 
 	@PutMapping("/{id}")
-	public TransportRequestPayload update(@PathVariable Long id, @RequestBody TransportRequestPayload payload) {
-		return service.update(id, payload);
+	public TransportRequestPayload update(@PathVariable Long id, @RequestBody TransportRequestPayload payload, Viewer viewer) {
+		return service.update(id, payload, viewer);
 	}
 
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@PathVariable Long id) {
-		service.delete(id);
+	public ResponseEntity<Void> delete(@PathVariable Long id, Viewer viewer) {
+		service.delete(id, viewer);
 		return ResponseEntity.noContent().build();
 	}
 }

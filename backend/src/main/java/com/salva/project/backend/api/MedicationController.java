@@ -27,8 +27,8 @@ public class MedicationController {
 	}
 
 	@GetMapping
-	public List<MedicationPayload> findAll() {
-		return service.findAll();
+	public List<MedicationPayload> findAll(Viewer viewer) {
+		return service.findAll(viewer);
 	}
 
 	@PostMapping
@@ -37,8 +37,8 @@ public class MedicationController {
 	}
 
 	@PutMapping("/{id}")
-	public MedicationPayload update(@PathVariable Long id, @RequestBody MedicationPayload payload) {
-		return service.update(id, payload);
+	public MedicationPayload update(@PathVariable Long id, @RequestBody MedicationPayload payload, Viewer viewer) {
+		return service.update(id, payload, viewer);
 	}
 
 	@DeleteMapping("/{id}")

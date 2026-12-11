@@ -6,6 +6,8 @@ import { useSession } from "../hooks/queries";
 export const permissionGroups = [
   { area: "Painel", hint: "Lucro, receita e indicadores do negócio", view: "DASHBOARD_VIEW" },
   { area: "Solicitações", hint: "Transportes, valores e equipe", view: "REQUESTS_VIEW", edit: "REQUESTS_EDIT" },
+  { area: "Todas as solicitações", hint: "Sem isso, vê e edita só os transportes em que participa", edit: "REQUESTS_VIEW_ALL" },
+  { area: "Valores e financeiro", hint: "Valores, pagamentos e resultados; sem isso vê só a própria parte", edit: "FINANCE_VIEW" },
   { area: "Despesas", view: "EXPENSES_VIEW", edit: "EXPENSES_EDIT" },
   { area: "Estoque", hint: "Medicamentos e lotes", view: "STOCK_VIEW", edit: "STOCK_EDIT" },
   { area: "Pessoas", hint: "Contatos, documentos e Pix", view: "PEOPLE_VIEW", edit: "PEOPLE_EDIT" },

@@ -30,15 +30,29 @@ public class MedicationService {
 		this.usageRepository = usageRepository;
 	}
 
+	/**
+	 * Stock with its usage. Quantities always count every transport; the list of transports that used
+	 * each batch shows only the ones the viewer may see.
+	 */
 	@Transactional(readOnly = true)
-	public List<MedicationPayload> findAll() {
+	public List<MedicationPayload> findAll(Viewer viewer) {
 		Map<Long, List<TransportRequestMedication>> usagesByMedication = new HashMap<>();
 		for (TransportRequestMedication usage : usageRepository.findAllWithRequest()) {
 			usagesByMedication.computeIfAbsent(usage.getMedication().getId(), id -> new ArrayList<>()).add(usage);
 		}
 		return repository.findAllByOrderByNameAscExpiryDateAsc().stream()
-			.map(m -> toPayload(m, usagesByMedication.getOrDefault(m.getId(), List.of())))
+			.map(m -> toPayload(m, usagesByMedication.getOrDefault(m.getId(), List.of()), viewer))
 			.toList();
+	}
+
+	private static boolean usageVisible(TransportRequestMedication usage, Viewer viewer) {
+		if (viewer == null || viewer.seesAll()) {
+			return true;
+		}
+		var request = usage.getTransportRequest();
+		Long me = viewer.personId();
+		return me != null && ((request.getRequesterPerson() != null && me.equals(request.getRequesterPerson().getId()))
+			|| request.getTeam().stream().anyMatch(t -> t.getPerson() != null && me.equals(t.getPerson().getId())));
 	}
 
 	@Transactional
@@ -49,7 +63,7 @@ public class MedicationService {
 	}
 
 	@Transactional
-	public MedicationPayload update(Long id, MedicationPayload payload) {
+	public MedicationPayload update(Long id, MedicationPayload payload, Viewer viewer) {
 		Medication entity = get(id);
 		apply(entity, payload);
 		BigDecimal used = usedTotal(id);
@@ -59,7 +73,7 @@ public class MedicationService {
 					+ " " + entity.getUnit() + ").");
 		}
 		Medication saved = repository.save(entity);
-		return findAll().stream().filter(m -> m.id().equals(saved.getId())).findFirst().orElseThrow();
+		return findAll(viewer).stream().filter(m -> m.id().equals(saved.getId())).findFirst().orElseThrow();
 	}
 
 	@Transactional
@@ -119,8 +133,13 @@ public class MedicationService {
 	}
 
 	private MedicationPayload toPayload(Medication m, List<TransportRequestMedication> usages) {
+		return toPayload(m, usages, null);
+	}
+
+	private MedicationPayload toPayload(Medication m, List<TransportRequestMedication> usages, Viewer viewer) {
 		BigDecimal used = usages.stream().map(TransportRequestMedication::getQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
 		List<MedicationUsagePayload> usagePayloads = usages.stream()
+			.filter(u -> usageVisible(u, viewer))
 			.sorted(Comparator.comparing((TransportRequestMedication u) -> u.getTransportRequest().getServiceDate(),
 				Comparator.nullsFirst(Comparator.<java.time.LocalDate>naturalOrder())).reversed())
 			.map(u -> new MedicationUsagePayload(

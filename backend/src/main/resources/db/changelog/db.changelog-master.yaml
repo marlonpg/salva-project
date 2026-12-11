@@ -1120,3 +1120,46 @@ databaseChangeLog:
               Automatic preparation starts with December 2026 (on 2027-01-01); earlier months can be
               prepared by hand on the Notas fiscais page.
             sql: INSERT INTO invoice_batch (period_start, generated_at) VALUES (DATE '2026-11-01', CURRENT_TIMESTAMP)
+
+  - changeSet:
+      id: 018-own-records-and-finance
+      author: salva
+      comment: >
+        REQUESTS_VIEW_ALL (see every transport) and FINANCE_VIEW (see money) are new. Roles that saw
+        requests or the dashboard keep doing so, except the field roles: Veterinário and Motorista now
+        see only their own transports, without values, and may edit them and see their own Painel.
+      changes:
+        - sql:
+            sql: >
+              INSERT INTO app_role_permission (role_id, permission)
+              SELECT DISTINCT r.id, p.perm FROM app_role r
+              JOIN app_role_permission x ON x.role_id = r.id AND x.permission IN ('REQUESTS_VIEW', 'REQUESTS_EDIT', 'DASHBOARD_VIEW')
+              JOIN (VALUES ('REQUESTS_VIEW_ALL'), ('FINANCE_VIEW')) AS p(perm) ON TRUE
+              WHERE r.system_role = FALSE AND r.name NOT IN ('Veterinário', 'Motorista', 'Cliente')
+              AND NOT EXISTS (SELECT 1 FROM app_role_permission y WHERE y.role_id = r.id AND y.permission = p.perm)
+        - sql:
+            sql: >
+              INSERT INTO app_role_permission (role_id, permission)
+              SELECT r.id, p.perm FROM app_role r
+              JOIN (VALUES ('REQUESTS_VIEW'), ('REQUESTS_EDIT'), ('DASHBOARD_VIEW')) AS p(perm) ON TRUE
+              WHERE r.name IN ('Veterinário', 'Motorista')
+              AND NOT EXISTS (SELECT 1 FROM app_role_permission y WHERE y.role_id = r.id AND y.permission = p.perm)
+        - sql:
+            comment: users who were individually given access to requests/dashboard keep seeing everything
+            sql: >
+              INSERT INTO app_user_permission (user_id, permission, granted)
+              SELECT DISTINCT u.id, p.perm, TRUE FROM app_user u
+              JOIN app_role r ON r.id = u.role_id
+              JOIN app_user_permission x ON x.user_id = u.id AND x.granted = TRUE
+                AND x.permission IN ('REQUESTS_VIEW', 'REQUESTS_EDIT', 'DASHBOARD_VIEW')
+              JOIN (VALUES ('REQUESTS_VIEW_ALL'), ('FINANCE_VIEW')) AS p(perm) ON TRUE
+              WHERE r.system_role = FALSE AND r.name NOT IN ('Veterinário', 'Motorista')
+              AND NOT EXISTS (SELECT 1 FROM app_user_permission y WHERE y.user_id = u.id AND y.permission = p.perm)
+        - sql:
+            sql: >
+              UPDATE app_role SET description = 'Vê e edita só os seus transportes, sem valores; Painel e estoque.'
+              WHERE name = 'Veterinário'
+        - sql:
+            sql: >
+              UPDATE app_role SET description = 'Vê e edita só os seus transportes, sem valores; Painel.'
+              WHERE name = 'Motorista'

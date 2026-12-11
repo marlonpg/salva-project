@@ -104,8 +104,16 @@ const defaultSort = { key: "serviceDate", type: "date", dir: "desc" };
 
 export default function SolicitacoesPage() {
   const toast = useToast();
-  const { can } = usePermissions();
+  const { can, me } = usePermissions();
   const canEdit = can("REQUESTS_EDIT");
+  // without these the server sends only the user's own transports, without values
+  const seesAll = can("REQUESTS_VIEW_ALL");
+  const seesMoney = can("FINANCE_VIEW");
+  const editsAll = canEdit && seesAll && seesMoney;
+  const myPersonId = me?.personId ?? null;
+  const myShare = (row) => (row.team || [])
+    .filter((m) => myPersonId != null && m.personId === myPersonId)
+    .reduce((sum, m) => sum + Number(m.amount || 0), 0);
   const canTerms = can("AGREEMENTS_GENERATE");
   const canImport = can("IMPORT_SHEET");
 
@@ -186,6 +194,7 @@ export default function SolicitacoesPage() {
 
   const totals = useMemo(() => ({
     count: filteredRows.length,
+    mine: filteredRows.reduce((sum, row) => sum + myShare(row), 0),
     amount: filteredRows.reduce((sum, row) => sum + Number(row.amount || 0), 0),
     tax: filteredRows.reduce((sum, row) => sum + Number(row.tax || 0), 0),
     result: filteredRows.reduce((sum, row) => sum + row.result, 0)
@@ -407,7 +416,7 @@ export default function SolicitacoesPage() {
             ))}
           </optgroup>
         </select>
-        {canEdit && <Button variant="primary" onClick={openNewModal}>+ Nova solicitação</Button>}
+        {canEdit && seesAll && <Button variant="primary" onClick={openNewModal}>+ Nova solicitação</Button>}
         {canImport && (
           <>
             <input
@@ -463,16 +472,23 @@ export default function SolicitacoesPage() {
         </div>
       )}
 
-      <section className="stats">
-        <Stat label="Itens" value={totals.count} />
-        <Stat label="Valor total" value={totals.amount} format={money} />
-        <Stat label="Imposto total" value={totals.tax} format={money} />
-        <Stat label="Resultado" value={totals.result} format={money} tone="accent" />
-        <div className="stat">
-          <span>{memberFilter === "ALL" ? "Pago ao membro" : `Pago a ${memberFilter}`}</span>
-          <b>{memberFilter === "ALL" ? "-" : <AnimatedNumber value={memberPaidTotal} format={money} />}</b>
-        </div>
-      </section>
+      {seesMoney ? (
+        <section className="stats">
+          <Stat label="Itens" value={totals.count} />
+          <Stat label="Valor total" value={totals.amount} format={money} />
+          <Stat label="Imposto total" value={totals.tax} format={money} />
+          <Stat label="Resultado" value={totals.result} format={money} tone="accent" />
+          <div className="stat">
+            <span>{memberFilter === "ALL" ? "Pago ao membro" : `Pago a ${memberFilter}`}</span>
+            <b>{memberFilter === "ALL" ? "-" : <AnimatedNumber value={memberPaidTotal} format={money} />}</b>
+          </div>
+        </section>
+      ) : (
+        <section className="stats">
+          <Stat label={seesAll ? "Transportes" : "Meus transportes"} value={totals.count} />
+          <Stat label="Meu valor" value={totals.mine} format={money} tone="accent" />
+        </section>
+      )}
 
       <section className="table-section">
         {requestsQuery.isPending && <SkeletonRows />}
@@ -480,7 +496,9 @@ export default function SolicitacoesPage() {
         {requestsQuery.isSuccess && !filteredRows.length && (
           hasFilters
             ? <EmptyState title="Nenhum resultado para esses filtros" hint="Tente outros filtros ou limpe a busca." />
-            : <EmptyState title="Nenhuma solicitação ainda" hint="Crie a primeira com o botão “+ Nova”." />
+            : seesAll
+              ? <EmptyState title="Nenhuma solicitação ainda" hint="Crie a primeira com o botão “+ Nova solicitação”." />
+              : <EmptyState title="Nenhum transporte seu ainda" hint="Aparecem aqui os transportes em que você está na equipe." />
         )}
         {requestsQuery.isSuccess && filteredRows.length > 0 && (
           <table className="records-table">
@@ -491,9 +509,13 @@ export default function SolicitacoesPage() {
                 <th>Status</th>
                 <th>Descrição</th>
                 <th>Requerente</th>
-                <SortTh label="Valor" field="amount" type="number" sort={sort} setSort={setSort} />
-                <SortTh label="Imposto" field="tax" type="number" sort={sort} setSort={setSort} />
-                <SortTh label="Resultado" field="result" type="number" sort={sort} setSort={setSort} />
+                {seesMoney ? (
+                  <>
+                    <SortTh label="Valor" field="amount" type="number" sort={sort} setSort={setSort} />
+                    <SortTh label="Imposto" field="tax" type="number" sort={sort} setSort={setSort} />
+                    <SortTh label="Resultado" field="result" type="number" sort={sort} setSort={setSort} />
+                  </>
+                ) : <th className="num">Meu valor</th>}
                 <th>Ações</th>
               </tr>
             </thead>
@@ -520,6 +542,7 @@ export default function SolicitacoesPage() {
                       <span>{row.requesterEmail || "-"}</span>
                     </div>
                   </td>
+                  {seesMoney ? (<>
                   <td data-label="Valor" className="num amount-cell">
                     {money(row.amount)}
                     {row.payments?.length > 0 && (openBalance(row) > 0.004
@@ -530,13 +553,16 @@ export default function SolicitacoesPage() {
                   <td data-label="Resultado" className={`num result-cell${row.result < 0 ? " negative" : ""}`} title="Valor − imposto − equipe − custos extras">
                     {money(row.result)}
                   </td>
+                  </>) : (
+                    <td data-label="Meu valor" className="num">{myShare(row) ? money(myShare(row)) : "-"}</td>
+                  )}
                   <td className="actions-cell">
                     <RowMenu label={`solicitação ${rowNumbers.get(row.id)}`}>
                         <RowMenuItem icon={EditIcon} onClick={() => openEditModal(row)}>{canEdit ? "Editar" : "Ver detalhes"}</RowMenuItem>
                         {canTerms && (
                           <RowMenuItem icon={DocumentIcon} as={Link} to={`/termos?solicitacao=${row.id}`}>Gerar termo</RowMenuItem>
                         )}
-                        {canEdit && (
+                        {canEdit && seesAll && (
                           <RowMenuItem icon={DeleteIcon} danger onClick={() => deleteRow(row)}>Excluir</RowMenuItem>
                         )}
                       </RowMenu>
@@ -571,6 +597,10 @@ export default function SolicitacoesPage() {
             <input value={form.description} onChange={(event) => updateForm("description", event.target.value)} maxLength={500} />
           </label>
 
+          {canEdit && !editsAll && (
+            <p className="field-hint">Você pode alterar status, descrição, data e medicação. Requerente, equipe e valores ficam com a administração.</p>
+          )}
+          <fieldset className="form-fieldset" disabled={!editsAll}>
           <label>
             Requerente
             <input
@@ -606,19 +636,22 @@ export default function SolicitacoesPage() {
               />
             </label>
           </div>
+          </fieldset>
 
           <div className="grid-2">
             <label>
               Data do serviço
               <input type="date" value={form.serviceDate} onChange={(event) => updateForm("serviceDate", event.target.value)} />
             </label>
-            <label>
-              Valor
-              <MoneyInput value={form.amount} onChange={updateAmount} />
-            </label>
+            {seesMoney && (
+              <label>
+                Valor
+                <MoneyInput value={form.amount} onChange={updateAmount} />
+              </label>
+            )}
           </div>
 
-          <div className="grid-2">
+          {seesMoney && <div className="grid-2">
             <label>
               Imposto
               <MoneyInput value={form.tax} onChange={(value) => updateForm("tax", value)} />
@@ -630,12 +663,13 @@ export default function SolicitacoesPage() {
               Custos extras
               <MoneyInput value={form.extraCost} onChange={(value) => updateForm("extraCost", value)} />
             </label>
-          </div>
+          </div>}
 
           <div className="team-block">
+          <fieldset className="form-fieldset" disabled={!editsAll}>
             <div className="team-header">
               <h3>Equipe</h3>
-              <Button size="sm" onClick={addTeamMember}>+ Adicionar membro</Button>
+              {editsAll && <Button size="sm" onClick={addTeamMember}>+ Adicionar membro</Button>}
             </div>
             <div className="team-rows">
               {form.team.map((member, index) => (
@@ -651,15 +685,14 @@ export default function SolicitacoesPage() {
                   <select aria-label="Função" value={member.role} onChange={(event) => updateTeamMember(index, "role", event.target.value)}>
                     {roleOptions.map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
                   </select>
-                  <MoneyInput
-                    aria-label="Valor do membro"
-                    value={member.amount}
-                    onChange={(value) => updateTeamMember(index, "amount", value)}
-                  />
-                  <Button variant="danger-outline" onClick={() => removeTeamMember(index)}>Remover</Button>
+                  {seesMoney || member.amount !== ""
+                    ? <MoneyInput aria-label="Valor do membro" value={member.amount} onChange={(value) => updateTeamMember(index, "amount", value)} />
+                    : <span className="muted team-hidden-amount">-</span>}
+                  {editsAll && <Button variant="danger-outline" onClick={() => removeTeamMember(index)}>Remover</Button>}
                 </div>
               ))}
             </div>
+          </fieldset>
           </div>
 
           <div className="team-block med-block">
@@ -717,7 +750,7 @@ export default function SolicitacoesPage() {
             )}
           </div>
 
-          <div className="team-block pay-block">
+          {seesMoney && <div className="team-block pay-block">
             <div className="team-header">
               <h3>Pagamentos recebidos</h3>
               <Button size="sm" onClick={addPayment}>+ Registrar pagamento</Button>
@@ -768,14 +801,16 @@ export default function SolicitacoesPage() {
                 <Button size="sm" onClick={() => updateForm("status", doneStatus.code)}>Mudar para “{doneStatus.label}”</Button>
               </div>
             )}
-          </div>
+          </div>}
 
           </fieldset>
 
           <div className="form-actions">
-            <span className={`form-result${formResult < 0 ? " negative" : ""}`} aria-live="polite">
-              Resultado <b>{money(formResult)}</b>
-            </span>
+            {seesMoney && (
+              <span className={`form-result${formResult < 0 ? " negative" : ""}`} aria-live="polite">
+                Resultado <b>{money(formResult)}</b>
+              </span>
+            )}
             <Button onClick={closeModal} disabled={saveMutation.isPending}>{canEdit ? "Cancelar" : "Fechar"}</Button>
             {canEdit && (
               <Button variant="primary" type="submit" busy={saveMutation.isPending} busyLabel="Salvando...">Salvar</Button>

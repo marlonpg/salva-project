@@ -8,9 +8,9 @@ import { useUrlState } from "../hooks/useUrlState";
 import {
   currentMonthKey, monthKey, monthLabel, monthRange, openBalance, percentChange, shiftMonth, summarizeMonth
 } from "../lib/finance";
-import { money } from "../lib/format";
+import { formatDate, money, todayIso } from "../lib/format";
 import { kindFilter, useStatusCatalog } from "../lib/statuses";
-import { AnimatedNumber, Button, ErrorRetry, IconButton, SkeletonRows } from "../ui";
+import { AnimatedNumber, Button, ErrorRetry, IconButton, SkeletonRows, StatusTag } from "../ui";
 import { ChevronLeftIcon, ChevronRightIcon } from "../components/icons";
 
 /** ▲/▼ change vs the previous month. Never color alone: arrow + sign + text label. */
@@ -39,7 +39,7 @@ function Kpi({ label, value, format = money, children, tone }) {
   );
 }
 
-export default function DashboardPage() {
+function BusinessDashboard() {
   const requestsQuery = useTransportRequests();
   const expensesQuery = useExpenses();
   const { can } = usePermissions();
@@ -197,4 +197,117 @@ export default function DashboardPage() {
       </div>
     </>
   );
+}
+
+/** A short list of the viewer's transports, each opening the request. */
+function MyTransportList({ list, empty, statuses }) {
+  if (!list.length) return <p className="all-clear muted">{empty}</p>;
+  return (
+    <ul className="my-transports">
+      {list.map((r) => (
+        <li key={r.id}>
+          <Link to={`/solicitacoes?editar=${r.id}`}>
+            <span className="my-date">{formatDate(r.serviceDate)}</span>
+            <span className="my-desc">{r.description || "Sem descrição"}</span>
+            <StatusTag status={r.status} label={statuses.label(r.status)} tone={statuses.tone(r.status)} />
+            <span className="my-amount">{r.share ? money(r.share) : ""}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The month's own work for someone who does not see the business numbers (vets, drivers). */
+function MyDashboard() {
+  const requestsQuery = useTransportRequests();
+  const { can, me } = usePermissions();
+  const statuses = useStatusCatalog();
+  const medicationsQuery = useMedications({ enabled: can("STOCK_VIEW") });
+  const [selected, setSelected] = useUrlState("mes", currentMonthKey());
+  const myId = me?.personId ?? null;
+
+  const mine = useMemo(() => (requestsQuery.data ?? []).map((r) => ({
+    ...r,
+    share: (r.team || []).filter((m) => myId != null && m.personId === myId).reduce((s, m) => s + Number(m.amount || 0), 0)
+  })), [requestsQuery.data, myId]);
+
+  const month = useMemo(() => mine
+    .filter((r) => monthKey(r.serviceDate) === selected)
+    .sort((a, b) => String(a.serviceDate).localeCompare(String(b.serviceDate))), [mine, selected]);
+  const previousCount = useMemo(() => mine.filter((r) => monthKey(r.serviceDate) === shiftMonth(selected, -1)).length, [mine, selected]);
+  const today = todayIso();
+  const upcoming = useMemo(() => mine
+    .filter((r) => r.serviceDate && String(r.serviceDate) >= today)
+    .sort((a, b) => String(a.serviceDate).localeCompare(String(b.serviceDate)))
+    .slice(0, 8), [mine, today]);
+  const monthTotal = month.reduce((s, r) => s + r.share, 0);
+  const expiringMeds = (medicationsQuery.data ?? []).filter((m) =>
+    Number(m.availableQuantity) > 0 && ["expired", "soon"].includes(expiryInfo(m.expiryDate).state));
+
+  if (requestsQuery.isPending) return <div className="table-section"><SkeletonRows rows={5} /></div>;
+  if (requestsQuery.isError) return <ErrorRetry query={requestsQuery} />;
+
+  return (
+    <>
+      <section className="month-nav" aria-label="Mês selecionado">
+        <IconButton icon={ChevronLeftIcon} label="Mês anterior" onClick={() => setSelected(shiftMonth(selected, -1))} />
+        <h2>{monthLabel(selected)}</h2>
+        <IconButton icon={ChevronRightIcon} label="Próximo mês" onClick={() => setSelected(shiftMonth(selected, 1))} />
+        {selected !== currentMonthKey() && (
+          <Button size="sm" onClick={() => setSelected(currentMonthKey())}>Este mês</Button>
+        )}
+      </section>
+
+      {myId == null && (
+        <p className="state-message error">
+          Seu login ainda não está ligado a uma pessoa em Pessoas, então nenhum transporte aparece. Peça para a administração fazer a ligação.
+        </p>
+      )}
+
+      <section className="kpi-grid">
+        <Kpi label="Meu valor no mês" value={monthTotal} tone="hero">
+          <small className="kpi-note">soma da sua parte nos transportes do mês</small>
+        </Kpi>
+        <Kpi label="Meus transportes" value={month.length} format={(v) => Math.round(v)}>
+          <Delta current={month.length} previous={previousCount} />
+        </Kpi>
+        <Kpi label="Próximos" value={upcoming.length} format={(v) => Math.round(v)}>
+          <small className="kpi-note">a partir de hoje</small>
+        </Kpi>
+      </section>
+
+      <div className="dash-columns">
+        <section className="dash-section">
+          <h3>Próximos transportes</h3>
+          <MyTransportList statuses={statuses} list={upcoming} empty="Nenhum transporte agendado para você." />
+        </section>
+        <section className="dash-section">
+          <h3>Meus transportes · {monthLabel(selected)}</h3>
+          <MyTransportList statuses={statuses} list={month} empty="Nenhum transporte seu neste mês." />
+        </section>
+      </div>
+
+      {expiringMeds.length > 0 && (
+        <section className="dash-section">
+          <h3>Precisa de atenção</h3>
+          <ul className="attention-list">
+            <li>
+              <Link to="/estoque?filtro=VENCENDO" className="attention-item attention-warn">
+                <span className="attention-count">{expiringMeds.length}</span>
+                <span className="attention-label">Medicamentos vencidos ou vencendo</span>
+                <span aria-hidden="true">›</span>
+              </Link>
+            </li>
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Business results for who may see money; everyone else gets their own month. */
+export default function DashboardPage() {
+  const { can } = usePermissions();
+  return can("FINANCE_VIEW") ? <BusinessDashboard /> : <MyDashboard />;
 }

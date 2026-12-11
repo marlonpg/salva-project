@@ -304,6 +304,11 @@ public class AccessService implements ApplicationRunner {
 		});
 	}
 
+	/** The directory entry linked to a login (same e-mail), if any. */
+	public Optional<Long> personIdFor(String email) {
+		return personFor(email).map(Person::getId);
+	}
+
 	private Optional<Person> personFor(String email) {
 		return personRepo.findByEmailIgnoreCase(email).stream().findFirst();
 	}

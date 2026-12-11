@@ -84,6 +84,13 @@ class AuthInterceptorRulesTest {
 	}
 
 	@Test
+	void expensesNeedMoneyNotJustThePainel() {
+		assertFalse(allowed(EnumSet.of(Permission.DASHBOARD_VIEW), "GET", "/api/expenses"));
+		assertTrue(allowed(EnumSet.of(Permission.DASHBOARD_VIEW, Permission.FINANCE_VIEW), "GET", "/api/expenses"));
+		assertTrue(allowed(EnumSet.of(Permission.EXPENSES_VIEW), "GET", "/api/expenses"));
+	}
+
+	@Test
 	void invoicesAndNotificationsAreSeparatePermissions() {
 		Set<Permission> invoices = EnumSet.of(Permission.INVOICES_MANAGE);
 		assertTrue(allowed(invoices, "GET", "/api/invoices"));
