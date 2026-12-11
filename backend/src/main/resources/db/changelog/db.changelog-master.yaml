@@ -1163,3 +1163,29 @@ databaseChangeLog:
             sql: >
               UPDATE app_role SET description = 'Vê e edita só os seus transportes, sem valores; Painel.'
               WHERE name = 'Motorista'
+
+  - changeSet:
+      id: 019-request-logistics
+      author: salva
+      comment: Optional details of the trip, shown on the Agenda; requests clients make will fill them too.
+      changes:
+        - addColumn:
+            tableName: transport_request
+            columns:
+              - column: { name: service_time, type: TIME }
+              - column: { name: pickup_address, type: VARCHAR(500) }
+              - column: { name: destination_address, type: VARCHAR(500) }
+              - column: { name: patient_name, type: VARCHAR(120) }
+              - column: { name: patient_species, type: VARCHAR(60) }
+              - column: { name: contact, type: VARCHAR(255) }
+
+  - changeSet:
+      id: 020-client-requests
+      author: salva
+      comment: Transports clients ask for wait for approval (PENDING) or were declined (REJECTED); null = scheduled.
+      changes:
+        - addColumn:
+            tableName: transport_request
+            columns:
+              - column: { name: approval, type: VARCHAR(16) }
+              - column: { name: approval_note, type: VARCHAR(500) }

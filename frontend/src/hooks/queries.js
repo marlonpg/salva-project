@@ -1,5 +1,6 @@
 // Data layer: every server read/write goes through these hooks so caching,
 // background refresh and cache invalidation behave the same everywhere.
+import { useCallback, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 
@@ -23,8 +24,25 @@ const UNDO_WINDOW_MS = 6000;
 const pendingDeletes = new Map(); // "<queryKey>:<id>" -> { timer, commit }
 const pendingKey = (queryKey, id) => `${queryKey.join("/")}:${id}`;
 
-function hidePendingDeletes(queryKey) {
-  return (list) => (list || []).filter((item) => !pendingDeletes.has(pendingKey(queryKey, item.id)));
+// Lists subscribe to this version so they re-filter the moment an item is hidden or restored.
+// (Rewriting the cached list doesn't work: structural sharing keeps the old reference.)
+let pendingVersion = 0;
+const pendingListeners = new Set();
+const subscribePending = (listener) => { pendingListeners.add(listener); return () => pendingListeners.delete(listener); };
+const pendingSnapshot = () => pendingVersion;
+function pendingChanged() {
+  pendingVersion += 1;
+  pendingListeners.forEach((listener) => listener());
+}
+
+/** A `select` for list queries that leaves out items waiting for deletion. */
+function useHidePendingDeletes(queryKey) {
+  const version = useSyncExternalStore(subscribePending, pendingSnapshot);
+  const prefix = queryKey.join("/");
+  return useCallback(
+    (list) => (list || []).filter((item) => !pendingDeletes.has(`${prefix}:${item.id}`)),
+    [prefix, version]
+  );
 }
 
 // Closing the tab inside the undo window still deletes (keepalive lets the request finish).
@@ -41,14 +59,18 @@ if (typeof window !== "undefined") {
  */
 function useUndoableDelete(queryKey, pathFor, alsoRefresh = []) {
   const queryClient = useQueryClient();
-  const refreshList = () => queryClient.setQueryData(queryKey, (list) => (list ? [...list] : list));
 
   return (item, { toast, message, errorMessage }) => {
     const key = pendingKey(queryKey, item.id);
     const commit = (keepalive = false) => api(pathFor(item.id), { method: "DELETE", keepalive })
+      .then(() => {
+        // Drop it from the cache before un-hiding, so it doesn't flash back until the refetch.
+        queryClient.setQueryData(queryKey, (list) => (Array.isArray(list) ? list.filter((x) => x.id !== item.id) : list));
+      })
       .catch((error) => toast.error(error?.status === 409 ? error.message : errorMessage))
       .finally(() => {
         pendingDeletes.delete(key);
+        pendingChanged();
         if (!keepalive) {
           queryClient.invalidateQueries({ queryKey });
           alsoRefresh.forEach((other) => queryClient.invalidateQueries({ queryKey: other }));
@@ -56,14 +78,14 @@ function useUndoableDelete(queryKey, pathFor, alsoRefresh = []) {
       });
     const timer = setTimeout(() => commit(), UNDO_WINDOW_MS);
     pendingDeletes.set(key, { timer, commit });
-    refreshList();
+    pendingChanged();
 
     toast.action(message, "Desfazer", () => {
       const entry = pendingDeletes.get(key);
       if (!entry) return;
       clearTimeout(entry.timer);
       pendingDeletes.delete(key);
-      refreshList();
+      pendingChanged();
     }, UNDO_WINDOW_MS);
   };
 }
@@ -86,14 +108,13 @@ export function useLogout() {
 
 /* ---------- Transport requests ---------- */
 
-const visibleRequests = hidePendingDeletes(keys.requests);
 
 export function useTransportRequests({ enabled = true } = {}) {
   return useQuery({
     enabled,
     queryKey: keys.requests,
     queryFn: () => api("/transport-requests", { fallbackError: "Falha ao carregar solicitações" }),
-    select: visibleRequests
+    select: useHidePendingDeletes(keys.requests)
   });
 }
 
@@ -135,14 +156,13 @@ export function useImportSheet() {
 
 /* ---------- People (requesters and team members) ---------- */
 
-const visiblePeople = hidePendingDeletes(keys.people);
 
 export function usePeople({ enabled = true } = {}) {
   return useQuery({
     enabled,
     queryKey: keys.people,
     queryFn: () => api("/people", { fallbackError: "Falha ao carregar pessoas" }),
-    select: visiblePeople
+    select: useHidePendingDeletes(keys.people)
   });
 }
 
@@ -219,14 +239,24 @@ export function useReorderStatuses() {
 
 /* ---------- Medication stock ---------- */
 
-const visibleMedications = hidePendingDeletes(keys.medications);
+
+/* ---------- Agenda ---------- */
+
+/** Transports dated from..to (inclusive). Keyed under the requests so saving one refreshes it. */
+export function useAgenda(from, to) {
+  return useQuery({
+    queryKey: [...keys.requests, "agenda", from, to],
+    queryFn: () => api(`/agenda?from=${from}&to=${to}`, { fallbackError: "Falha ao carregar a agenda" }),
+    placeholderData: (previous) => previous
+  });
+}
 
 export function useMedications({ enabled = true } = {}) {
   return useQuery({
     enabled,
     queryKey: keys.medications,
     queryFn: () => api("/medications", { fallbackError: "Falha ao carregar estoque" }),
-    select: visibleMedications
+    select: useHidePendingDeletes(keys.medications)
   });
 }
 
@@ -248,14 +278,13 @@ export const useUndoableDeleteMedication = () =>
 
 /* ---------- Expenses ---------- */
 
-const visibleExpenses = hidePendingDeletes(keys.expenses);
 
 export function useExpenses({ enabled = true } = {}) {
   return useQuery({
     enabled,
     queryKey: keys.expenses,
     queryFn: () => api("/expenses", { fallbackError: "Falha ao carregar despesas" }),
-    select: visibleExpenses
+    select: useHidePendingDeletes(keys.expenses)
   });
 }
 
@@ -430,7 +459,7 @@ export function useInvoices(direction) {
   return useQuery({
     queryKey: invoiceKeys.list(direction),
     queryFn: () => api(`/invoices?direction=${direction}`, { fallbackError: "Falha ao carregar notas fiscais" }),
-    select: hidePendingDeletes(invoiceKeys.list(direction))
+    select: useHidePendingDeletes(invoiceKeys.list(direction))
   });
 }
 
@@ -529,3 +558,40 @@ export const useSendNotification = () => useNotificationMutation(
 export const useDiscardNotification = () => useNotificationMutation(
   (id) => api(`/notifications/${id}/discard`, { method: "POST", fallbackError: "Falha ao descartar" })
 );
+
+/* ---------- Client requests (asked on the Agenda, answered in Solicitações) ---------- */
+
+const pendingRequestsKey = [...keys.requests, "pending"];
+
+/** A client asks for a transport; it waits for approval. */
+export function useClientRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => api("/agenda/requests", { method: "POST", body: payload, fallbackError: "Falha ao enviar o pedido" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.requests })
+  });
+}
+
+export function usePendingClientRequests({ enabled = true } = {}) {
+  return useQuery({
+    enabled,
+    queryKey: pendingRequestsKey,
+    queryFn: () => api("/transport-requests/pending", { fallbackError: "Falha ao carregar pedidos" })
+  });
+}
+
+function useAnswerRequest(action, fallbackError) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }) => api(`/transport-requests/${id}/${action}`, {
+      method: "POST", body: action === "reject" ? { reason } : undefined, fallbackError
+    }),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.requests }),
+      queryClient.invalidateQueries({ queryKey: notificationKeys.all })
+    ])
+  });
+}
+
+export const useApproveRequest = () => useAnswerRequest("approve", "Falha ao aprovar");
+export const useRejectRequest = () => useAnswerRequest("reject", "Falha ao recusar");

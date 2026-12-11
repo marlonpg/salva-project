@@ -20,9 +20,30 @@ import com.salva.project.backend.api.dto.TransportRequestPayload;
 public class TransportRequestController {
 
 	private final TransportRequestService service;
+	private final ClientRequestService clientRequests;
 
-	public TransportRequestController(TransportRequestService service) {
+	public TransportRequestController(TransportRequestService service, ClientRequestService clientRequests) {
 		this.service = service;
+		this.clientRequests = clientRequests;
+	}
+
+	public record RejectPayload(String reason) {
+	}
+
+	/** Clients' requests waiting for an answer. */
+	@GetMapping("/pending")
+	public List<TransportRequestPayload> pending(Viewer viewer) {
+		return clientRequests.pending(viewer);
+	}
+
+	@PostMapping("/{id}/approve")
+	public TransportRequestPayload approve(@PathVariable Long id, Viewer viewer) {
+		return clientRequests.approve(id, viewer);
+	}
+
+	@PostMapping("/{id}/reject")
+	public TransportRequestPayload reject(@PathVariable Long id, @RequestBody(required = false) RejectPayload payload, Viewer viewer) {
+		return clientRequests.reject(id, payload == null ? null : payload.reason(), viewer);
 	}
 
 	@GetMapping

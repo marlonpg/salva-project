@@ -8,12 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.salva.project.backend.api.dto.AgendaItemPayload;
 import com.salva.project.backend.api.dto.TransportRequestPayload;
 import com.salva.project.backend.api.dto.TransportRequestPaymentPayload;
 import com.salva.project.backend.api.dto.TransportRequestTeamPayload;
@@ -33,7 +35,8 @@ class RequestVisibilityTest {
 			List.of(new TransportRequestTeamPayload(null, "Vet", Role.VETERINARIAN, new BigDecimal("150"), VET),
 				new TransportRequestTeamPayload(null, "Driver", Role.DRIVER, new BigDecimal("100"), DRIVER)),
 			List.of(), CLIENT,
-			List.of(new TransportRequestPaymentPayload(null, LocalDate.of(2026, 12, 5), new BigDecimal("500"), PaymentMethod.PIX, null)));
+			List.of(new TransportRequestPaymentPayload(null, LocalDate.of(2026, 12, 5), new BigDecimal("500"), PaymentMethod.PIX, null)),
+			LocalTime.of(9, 30), "Clínica A", "Hospital B", "Thor", "Cão", "11 99999-0000", null, null);
 	}
 
 	private static Viewer viewer(Long personId, Permission... permissions) {
@@ -66,5 +69,25 @@ class RequestVisibilityTest {
 	void financeSeesEverything() {
 		TransportRequestPayload original = request();
 		assertSame(original, RequestVisibility.redact(original, viewer(null, Permission.FINANCE_VIEW)));
+	}
+
+	@Test
+	void clientsHaveNoHistoryOnTheAgenda() {
+		LocalDate today = LocalDate.of(2026, 12, 11);
+		LocalDate lastMonth = LocalDate.of(2026, 11, 1);
+		assertEquals(today, RequestVisibility.agendaStart(lastMonth, today, viewer(CLIENT)));
+		assertEquals(lastMonth, RequestVisibility.agendaStart(lastMonth, today, viewer(VET, Permission.REQUESTS_VIEW)));
+	}
+
+	@Test
+	void agendaNeverCarriesMoneyAndHidesTheTeamFromClients() {
+		AgendaItemPayload forClient = RequestVisibility.agendaItem(request(), viewer(CLIENT));
+		assertTrue(forClient.team().isEmpty());
+		assertTrue(forClient.mine());
+		assertEquals("Hospital B", forClient.destinationAddress());
+
+		AgendaItemPayload forStaff = RequestVisibility.agendaItem(request(), viewer(99L, Permission.REQUESTS_VIEW, Permission.REQUESTS_VIEW_ALL));
+		assertEquals(List.of("Vet", "Driver"), forStaff.team());
+		assertFalse(forStaff.mine());
 	}
 }

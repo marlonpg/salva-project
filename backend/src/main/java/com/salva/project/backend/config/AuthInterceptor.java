@@ -78,6 +78,14 @@ public class AuthInterceptor implements HandlerInterceptor {
 		if (path.equals("/api/auth/validate") || path.equals("/api/auth/logout")) {
 			return SIGNED_IN;
 		}
+		if (path.equals("/api/agenda/requests") && "POST".equalsIgnoreCase(method)) {
+			// anyone signed in may ask for a transport; it waits for the team's approval
+			return SIGNED_IN;
+		}
+		if (under(path, "/api/agenda")) {
+			// everyone's home page; what each one sees is filtered by the service
+			return read ? SIGNED_IN : null;
+		}
 		if (under(path, "/api/transport-requests")) {
 			// the dashboard is built from the requests
 			return read ? EnumSet.of(Permission.REQUESTS_VIEW, Permission.DASHBOARD_VIEW) : EnumSet.of(Permission.REQUESTS_EDIT);

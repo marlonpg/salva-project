@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { DeleteIcon, DocumentIcon, EditIcon } from "../components/icons";
+import ClientRequestsPanel from "../components/ClientRequestsPanel";
 import SortTh from "../components/SortTh";
 import {
-  useImportSheet, useMedications, usePeople, useSaveTransportRequest, useTransportRequests,
+  useImportSheet, useMedications, usePendingClientRequests, usePeople, useSaveTransportRequest, useTransportRequests,
   useUndoableDeleteTransportRequest
 } from "../hooks/queries";
 import { useClearFilters, useUrlSort, useUrlState } from "../hooks/useUrlState";
@@ -36,6 +37,12 @@ const emptyForm = {
   requesterIdNumber: "",
   requesterEmail: "",
   serviceDate: "",
+  serviceTime: "",
+  pickupAddress: "",
+  destinationAddress: "",
+  patientName: "",
+  patientSpecies: "",
+  contact: "",
   amount: "",
   tax: "",
   extraCost: "",
@@ -53,6 +60,12 @@ function normalizeForm(row) {
     requesterIdNumber: row?.requesterIdNumber ?? "",
     requesterEmail: row?.requesterEmail ?? "",
     serviceDate: row?.serviceDate ?? "",
+    serviceTime: row?.serviceTime ? row.serviceTime.slice(0, 5) : "",
+    pickupAddress: row?.pickupAddress ?? "",
+    destinationAddress: row?.destinationAddress ?? "",
+    patientName: row?.patientName ?? "",
+    patientSpecies: row?.patientSpecies ?? "",
+    contact: row?.contact ?? "",
     amount: row?.amount ?? "",
     tax: row?.tax ?? "",
     extraCost: row?.extraCost ?? "",
@@ -79,6 +92,12 @@ function toPayload(form) {
     requesterIdNumber: form.requesterIdNumber.trim(),
     requesterEmail: form.requesterEmail.trim(),
     serviceDate: form.serviceDate || null,
+    serviceTime: form.serviceTime || null,
+    pickupAddress: form.pickupAddress.trim(),
+    destinationAddress: form.destinationAddress.trim(),
+    patientName: form.patientName.trim(),
+    patientSpecies: form.patientSpecies.trim(),
+    contact: form.contact.trim(),
     amount: Number(form.amount || 0),
     tax: Number(form.tax || 0),
     extraCost: Number(form.extraCost || 0),
@@ -118,6 +137,8 @@ export default function SolicitacoesPage() {
   const canImport = can("IMPORT_SHEET");
 
   const requestsQuery = useTransportRequests();
+  // clients' requests waiting for approval (only who edits everything answers them)
+  const pendingQuery = usePendingClientRequests({ enabled: editsAll });
   const statuses = useStatusCatalog();
   const medicationsQuery = useMedications();
   const stock = medicationsQuery.data ?? [];
@@ -178,6 +199,8 @@ export default function SolicitacoesPage() {
         || (row.requester || "").toLowerCase().includes(term)
         || (row.requesterIdNumber || "").toLowerCase().includes(term)
         || (row.requesterEmail || "").toLowerCase().includes(term)
+        || ["patientName", "patientSpecies", "pickupAddress", "destinationAddress", "contact"]
+          .some((field) => (row[field] || "").toLowerCase().includes(term))
         || (row.medications || []).some((m) => (m.medicationName || "").toLowerCase().includes(term));
       const matchesStatus = statusMatches(row.status, statusFilter);
       return matchesText && matchesStatus && matchesStart && matchesEnd && matchesMember;
@@ -225,12 +248,12 @@ export default function SolicitacoesPage() {
   useEffect(() => {
     if (!novoParam && !editarParam) return;
     if (novoParam && !statuses.query.isSuccess) return;
-    if (editarParam && !requestsQuery.isSuccess) return;
+    if (editarParam && (!requestsQuery.isSuccess || (editsAll && pendingQuery.isPending))) return;
     if (novoParam && canEdit) openNewModal();
-    const row = editarParam && rows.find((r) => String(r.id) === editarParam);
+    const row = editarParam && [...rows, ...(pendingQuery.data ?? [])].find((r) => String(r.id) === editarParam);
     if (row) openEditModal(row);
     setSearchParams((params) => { params.delete("novo"); params.delete("editar"); return params; }, { replace: true });
-  }, [novoParam, editarParam, statuses.query.isSuccess, requestsQuery.isSuccess]);
+  }, [novoParam, editarParam, statuses.query.isSuccess, requestsQuery.isSuccess, pendingQuery.isPending]);
 
   // Active statuses, plus the request's current one if it was deactivated since.
   const formStatusOptions = statuses.list.filter((s) => s.active || s.code === form.status);
@@ -393,6 +416,7 @@ export default function SolicitacoesPage() {
 
   return (
     <>
+      {editsAll && <ClientRequestsPanel onOpen={openEditModal} />}
       <section className="toolbar">
         <input
           type="search"
@@ -598,7 +622,7 @@ export default function SolicitacoesPage() {
           </label>
 
           {canEdit && !editsAll && (
-            <p className="field-hint">Você pode alterar status, descrição, data e medicação. Requerente, equipe e valores ficam com a administração.</p>
+            <p className="field-hint">Você pode alterar status, descrição, data, horário, paciente, endereços, contato e medicação. Requerente, equipe e valores ficam com a administração.</p>
           )}
           <fieldset className="form-fieldset" disabled={!editsAll}>
           <label>
@@ -643,13 +667,48 @@ export default function SolicitacoesPage() {
               Data do serviço
               <input type="date" value={form.serviceDate} onChange={(event) => updateForm("serviceDate", event.target.value)} />
             </label>
-            {seesMoney && (
-              <label>
-                Valor
-                <MoneyInput value={form.amount} onChange={updateAmount} />
-              </label>
-            )}
+            <label>
+              Horário
+              <input type="time" value={form.serviceTime} onChange={(event) => updateForm("serviceTime", event.target.value)} />
+            </label>
           </div>
+
+          <div className="grid-2">
+            <label>
+              Paciente
+              <input value={form.patientName} onChange={(event) => updateForm("patientName", event.target.value)} maxLength={120} placeholder="Nome do animal" />
+            </label>
+            <label>
+              Espécie
+              <input value={form.patientSpecies} onChange={(event) => updateForm("patientSpecies", event.target.value)} maxLength={60} list="species-options" />
+              <datalist id="species-options">
+                {["Cão", "Gato", "Ave", "Coelho", "Roedor", "Réptil", "Equino"].map((s) => <option key={s} value={s} />)}
+              </datalist>
+            </label>
+          </div>
+
+          <div className="grid-2">
+            <label>
+              Origem (buscar em)
+              <input value={form.pickupAddress} onChange={(event) => updateForm("pickupAddress", event.target.value)} maxLength={500} />
+            </label>
+            <label>
+              Destino (levar para)
+              <input value={form.destinationAddress} onChange={(event) => updateForm("destinationAddress", event.target.value)} maxLength={500} />
+            </label>
+          </div>
+
+          <label>
+            Contato (WhatsApp ou e-mail)
+            <input value={form.contact} onChange={(event) => updateForm("contact", event.target.value)} maxLength={255} />
+          </label>
+
+          {seesMoney && (
+            <label>
+              Valor
+              <MoneyInput value={form.amount} onChange={updateAmount} />
+            </label>
+          )}
 
           {seesMoney && <div className="grid-2">
             <label>

@@ -107,6 +107,16 @@ public class RequestStatusService {
 
 	/* ---------- used by requests and the CSV import ---------- */
 
+	/** Status for a new client request: the first active "open" one (or the first active). */
+	@Transactional(readOnly = true)
+	public String defaultOpenCode() {
+		List<RequestStatus> active = repository.findAllByOrderBySortOrderAscIdAsc().stream().filter(RequestStatus::isActive).toList();
+		return active.stream().filter(s -> s.getKind() == StatusKind.OPEN).findFirst()
+			.or(() -> active.stream().findFirst())
+			.map(RequestStatus::getCode)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Nenhum status ativo cadastrado."));
+	}
+
 	/**
 	 * Checks a status code before it is saved on a request. An inactive status is still accepted
 	 * when the request already had it, so old records can be edited without changing their status.

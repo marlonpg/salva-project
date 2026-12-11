@@ -25,7 +25,11 @@ public class Notification {
 
 	public enum Kind {
 		/** Monthly request to a team member for their nota fiscal. */
-		INVOICE_REQUEST
+		INVOICE_REQUEST,
+		/** A client's transport request was accepted. */
+		REQUEST_APPROVED,
+		/** A client's transport request was declined. */
+		REQUEST_REJECTED
 	}
 
 	public enum Channel {

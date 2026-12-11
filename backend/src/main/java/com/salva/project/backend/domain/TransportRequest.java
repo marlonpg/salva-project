@@ -3,6 +3,7 @@ package com.salva.project.backend.domain;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -11,6 +12,8 @@ import org.hibernate.annotations.BatchSize;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -54,6 +57,35 @@ public class TransportRequest {
 
 	@Column(name = "service_date", nullable = false)
 	private LocalDate serviceDate;
+
+	/** Preferred or agreed time of the transport; optional. */
+	@Column(name = "service_time")
+	private LocalTime serviceTime;
+
+	@Column(name = "pickup_address", length = 500)
+	private String pickupAddress;
+
+	@Column(name = "destination_address", length = 500)
+	private String destinationAddress;
+
+	@Column(name = "patient_name", length = 120)
+	private String patientName;
+
+	@Column(name = "patient_species", length = 60)
+	private String patientSpecies;
+
+	/** Null for transports the team created; set for those a client asked for (see {@link Approval}). */
+	@Enumerated(EnumType.STRING)
+	@Column(length = 16)
+	private Approval approval;
+
+	/** Why it was declined, shown to the client. */
+	@Column(name = "approval_note", length = 500)
+	private String approvalNote;
+
+	/** How to reach whoever asked for it (WhatsApp or e-mail). */
+	@Column(length = 255)
+	private String contact;
 
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
@@ -248,5 +280,67 @@ public class TransportRequest {
 			usage.setTransportRequest(this);
 			this.medications.add(usage);
 		}
+	}
+	public LocalTime getServiceTime() {
+		return serviceTime;
+	}
+
+	public void setServiceTime(LocalTime serviceTime) {
+		this.serviceTime = serviceTime;
+	}
+
+	public String getPickupAddress() {
+		return pickupAddress;
+	}
+
+	public void setPickupAddress(String pickupAddress) {
+		this.pickupAddress = pickupAddress;
+	}
+
+	public String getDestinationAddress() {
+		return destinationAddress;
+	}
+
+	public void setDestinationAddress(String destinationAddress) {
+		this.destinationAddress = destinationAddress;
+	}
+
+	public String getPatientName() {
+		return patientName;
+	}
+
+	public void setPatientName(String patientName) {
+		this.patientName = patientName;
+	}
+
+	public String getPatientSpecies() {
+		return patientSpecies;
+	}
+
+	public void setPatientSpecies(String patientSpecies) {
+		this.patientSpecies = patientSpecies;
+	}
+
+	public String getContact() {
+		return contact;
+	}
+
+	public void setContact(String contact) {
+		this.contact = contact;
+	}
+	public Approval getApproval() {
+		return approval;
+	}
+
+	public void setApproval(Approval approval) {
+		this.approval = approval;
+	}
+
+	public String getApprovalNote() {
+		return approvalNote;
+	}
+
+	public void setApprovalNote(String approvalNote) {
+		this.approvalNote = approvalNote;
 	}
 }

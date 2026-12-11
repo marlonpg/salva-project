@@ -12,7 +12,11 @@ const statusInfo = {
   DISCARDED: { label: "Descartada", tone: "neutral" }
 };
 
-const kindLabels = { INVOICE_REQUEST: "Pedido de nota fiscal" };
+const kindLabels = {
+  INVOICE_REQUEST: "Pedido de nota fiscal",
+  REQUEST_APPROVED: "Transporte confirmado",
+  REQUEST_REJECTED: "Pedido recusado"
+};
 
 const filters = {
   TODO: { label: "Para revisar", test: (n) => n.status === "PENDING" || n.status === "FAILED" },

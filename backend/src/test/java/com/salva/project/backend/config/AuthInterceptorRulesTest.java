@@ -43,6 +43,11 @@ class AuthInterceptorRulesTest {
 		assertTrue(allowed(NONE, "GET", "/api/auth/validate"));
 		assertTrue(allowed(NONE, "POST", "/api/auth/logout"));
 		assertTrue(allowed(NONE, "GET", "/api/statuses"));
+		assertTrue(allowed(NONE, "GET", "/api/agenda"));
+		assertFalse(allowed(NONE, "POST", "/api/agenda"));
+		assertTrue(allowed(NONE, "POST", "/api/agenda/requests"));
+		assertFalse(allowed(NONE, "GET", "/api/transport-requests/pending"));
+		assertFalse(allowed(NONE, "POST", "/api/transport-requests/1/approve"));
 		assertFalse(allowed(NONE, "GET", "/api/transport-requests"));
 		assertFalse(allowed(NONE, "GET", "/api/expenses"));
 		assertFalse(allowed(NONE, "GET", "/api/people"));

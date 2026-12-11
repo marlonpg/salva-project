@@ -4,6 +4,7 @@ import { session } from "./lib/api";
 import { homeFor, pageAllowed, pages } from "./lib/pages";
 import { usePermissions } from "./lib/permissions";
 import AdminPage from "./pages/AdminPage";
+import AgendaPage from "./pages/AgendaPage";
 import DashboardPage from "./pages/DashboardPage";
 import DespesasPage from "./pages/DespesasPage";
 import EstoquePage from "./pages/EstoquePage";
@@ -19,6 +20,7 @@ import UsuariosPage from "./pages/UsuariosPage";
 import { SkeletonRows } from "./ui";
 
 const components = {
+  "/agenda": AgendaPage,
   "/painel": DashboardPage,
   "/solicitacoes": SolicitacoesPage,
   "/despesas": DespesasPage,

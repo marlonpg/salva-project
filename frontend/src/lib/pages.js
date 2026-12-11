@@ -1,10 +1,13 @@
-// The app's pages and the permission(s) each needs (any one is enough). Used by the menu,
+// The app's pages and the permission(s) each needs (any one is enough; none listed = everyone). Used by the menu,
 // the route guards and the Ctrl+K palette, so they always agree.
 import {
-  BellIcon, DashboardIcon, DocumentIcon, KeyIcon, PeopleIcon, PillIcon, ReceiptIcon, RouteIcon, ShieldIcon, TagIcon, WalletIcon
+  BellIcon, CalendarIcon, DashboardIcon, DocumentIcon, KeyIcon, PeopleIcon, PillIcon, ReceiptIcon, RouteIcon, ShieldIcon, TagIcon, WalletIcon
 } from "../components/icons";
 
 export const pages = [
+  // no perms: every signed-in user has an Agenda (the server filters what each one sees)
+  { to: "/agenda", label: "Agenda", icon: CalendarIcon, perms: null,
+    title: "Agenda", subtitle: "Os transportes por dia." },
   { to: "/painel", label: "Painel", icon: DashboardIcon, perms: ["DASHBOARD_VIEW"],
     title: "Painel", subtitle: "Como o negócio está indo neste mês." },
   { to: "/solicitacoes", label: "Solicitações", icon: RouteIcon, perms: ["REQUESTS_VIEW"],
@@ -29,7 +32,7 @@ export const pages = [
     title: "Admin", subtitle: "Pedidos de acesso e backups do sistema." }
 ];
 
-export const pageAllowed = (page, can) => page.perms.some(can);
+export const pageAllowed = (page, can) => !page.perms || page.perms.some(can);
 
 /** First page this user may open (where "/" and blocked pages lead), or null. */
 export const homeFor = (can) => pages.find((page) => pageAllowed(page, can))?.to ?? null;

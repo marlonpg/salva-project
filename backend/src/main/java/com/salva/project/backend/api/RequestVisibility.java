@@ -1,8 +1,10 @@
 package com.salva.project.backend.api;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 
+import com.salva.project.backend.api.dto.AgendaItemPayload;
 import com.salva.project.backend.api.dto.TransportRequestPayload;
 import com.salva.project.backend.api.dto.TransportRequestTeamPayload;
 
@@ -40,6 +42,22 @@ public final class RequestVisibility {
 			.toList();
 		return new TransportRequestPayload(r.id(), r.status(), r.description(), r.requester(), r.requesterIdNumber(),
 			r.requesterEmail(), r.serviceDate(), r.createdAt(), r.updatedAt(), null, null, null, team, r.medications(),
-			r.requesterPersonId(), List.of());
+			r.requesterPersonId(), List.of(), r.serviceTime(), r.pickupAddress(), r.destinationAddress(), r.patientName(),
+			r.patientSpecies(), r.contact(), r.approval(), r.approvalNote());
+	}
+
+	/** Clients have no history on the Agenda: their range never starts before today. */
+	public static LocalDate agendaStart(LocalDate from, LocalDate today, Viewer viewer) {
+		return !viewer.staff() && from.isBefore(today) ? today : from;
+	}
+
+	/** The Agenda's view of a visible transport: no values, and team names for the staff only. */
+	public static AgendaItemPayload agendaItem(TransportRequestPayload r, Viewer viewer) {
+		List<String> team = viewer.staff()
+			? r.team().stream().map(TransportRequestTeamPayload::personName).toList()
+			: List.of();
+		return new AgendaItemPayload(r.id(), r.serviceDate(), r.serviceTime(), r.status(), r.description(),
+			r.patientName(), r.patientSpecies(), r.pickupAddress(), r.destinationAddress(), r.requester(),
+			r.contact(), team, isOwn(r, viewer.personId()), r.approval(), r.approvalNote());
 	}
 }

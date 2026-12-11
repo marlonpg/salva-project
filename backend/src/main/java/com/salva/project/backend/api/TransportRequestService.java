@@ -1,19 +1,26 @@
 package com.salva.project.backend.api;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.salva.project.backend.api.dto.TransportRequestMedicationPayload;
+import com.salva.project.backend.api.dto.AgendaItemPayload;
 import com.salva.project.backend.api.dto.TransportRequestPayload;
 import com.salva.project.backend.api.dto.TransportRequestPaymentPayload;
 import com.salva.project.backend.api.dto.TransportRequestTeamPayload;
+import com.salva.project.backend.domain.Approval;
 import com.salva.project.backend.domain.Medication;
 import com.salva.project.backend.domain.PaymentMethod;
 import com.salva.project.backend.domain.Person;
@@ -30,13 +37,16 @@ public class TransportRequestService {
 	private final RequestStatusService statusService;
 	private final MedicationService medicationService;
 	private final PersonService personService;
+	private final ZoneId zone;
 
 	public TransportRequestService(
 		TransportRequestRepository repository,
 		RequestStatusService statusService,
 		MedicationService medicationService,
-		PersonService personService
+		PersonService personService,
+		@Value("${app.invoices.zone:America/Sao_Paulo}") String zone
 	) {
+		this.zone = ZoneId.of(zone);
 		this.repository = repository;
 		this.statusService = statusService;
 		this.medicationService = medicationService;
@@ -47,9 +57,34 @@ public class TransportRequestService {
 	@Transactional(readOnly = true)
 	public List<TransportRequestPayload> findAll(Viewer viewer) {
 		return repository.findAll().stream()
+			.filter(e -> e.getApproval() == null) // clients' requests live in the approval panel until approved
 			.map(this::toPayload)
 			.filter(r -> RequestVisibility.visible(r, viewer))
 			.map(r -> RequestVisibility.redact(r, viewer))
+			.toList();
+	}
+
+	/**
+	 * Transports dated between from and to (inclusive) that the viewer may see, for the Agenda.
+	 * Clients get only today onwards; the range is capped at a bit over a year.
+	 */
+	@Transactional(readOnly = true)
+	public List<AgendaItemPayload> agenda(LocalDate from, LocalDate to, Viewer viewer) {
+		LocalDate start = RequestVisibility.agendaStart(from, LocalDate.now(zone), viewer);
+		if (to.isBefore(start)) {
+			return List.of();
+		}
+		if (ChronoUnit.DAYS.between(start, to) > 400) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Período muito longo para a agenda.");
+		}
+		return repository.findAll().stream()
+			.filter(e -> e.getServiceDate() != null && !e.getServiceDate().isBefore(start) && !e.getServiceDate().isAfter(to))
+			.filter(e -> e.getApproval() != Approval.REJECTED || !viewer.staff())
+			.map(this::toPayload)
+			.filter(r -> RequestVisibility.visible(r, viewer))
+			.map(r -> RequestVisibility.agendaItem(r, viewer))
+			.sorted(Comparator.comparing(AgendaItemPayload::serviceDate)
+				.thenComparing(AgendaItemPayload::serviceTime, Comparator.nullsLast(Comparator.naturalOrder())))
 			.toList();
 	}
 
@@ -105,6 +140,13 @@ public class TransportRequestService {
 		// everything but the status is optional: old cases often lack CPF, email, date or values
 		entity.setDescription(payload.description() != null ? payload.description().trim() : "");
 		entity.setServiceDate(payload.serviceDate());
+		// the logistics of the trip: also editable by the team members who take part in it
+		entity.setServiceTime(payload.serviceTime());
+		entity.setPickupAddress(blankToNull(payload.pickupAddress(), 500));
+		entity.setDestinationAddress(blankToNull(payload.destinationAddress(), 500));
+		entity.setPatientName(blankToNull(payload.patientName(), 120));
+		entity.setPatientSpecies(blankToNull(payload.patientSpecies(), 60));
+		entity.setContact(blankToNull(payload.contact(), 255));
 		entity.setMedications(toMedicationEntities(payload.medications(), entity.getId()));
 		if (!everything) {
 			return;
@@ -214,7 +256,7 @@ public class TransportRequestService {
 			.toList();
 	}
 
-	private TransportRequestPayload toPayload(TransportRequest entity) {
+	TransportRequestPayload toPayload(TransportRequest entity) {
 		List<TransportRequestTeamPayload> teamPayload = entity.getTeam().stream()
 			.map(member -> new TransportRequestTeamPayload(
 				member.getId(),
@@ -250,8 +292,27 @@ public class TransportRequestService {
 			entity.getRequesterPerson() != null ? entity.getRequesterPerson().getId() : null,
 			entity.getPayments().stream()
 				.map(p -> new TransportRequestPaymentPayload(p.getId(), p.getPaidOn(), p.getAmount(), p.getMethod(), p.getNote()))
-				.toList()
+				.toList(),
+			entity.getServiceTime(),
+			entity.getPickupAddress(),
+			entity.getDestinationAddress(),
+			entity.getPatientName(),
+			entity.getPatientSpecies(),
+			entity.getContact(),
+			entity.getApproval() == null ? null : entity.getApproval().name(),
+			entity.getApprovalNote()
 		);
+	}
+
+	static String blankToNull(String value, int max) {
+		if (value == null || value.isBlank()) {
+			return null;
+		}
+		String trimmed = value.trim();
+		if (trimmed.length() > max) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Texto muito longo (máximo " + max + " caracteres).");
+		}
+		return trimmed;
 	}
 
 	private static BigDecimal orZero(BigDecimal value) {

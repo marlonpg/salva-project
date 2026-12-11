@@ -63,7 +63,10 @@ public class AccessService implements ApplicationRunner {
 		this.sessionRepo = sessionRepo;
 	}
 
-	/** On startup: server admins get an Admin account, and every account gets its person. */
+	/**
+	 * On startup: server admins get an Admin account. People are linked only when a login is
+	 * created or approved, never here: a person someone deleted on purpose must stay deleted.
+	 */
 	@Override
 	@Transactional
 	public void run(ApplicationArguments args) {
@@ -72,9 +75,6 @@ public class AccessService implements ApplicationRunner {
 			roleRepo.findFirstBySystemRoleTrue().ifPresent(user::setRole);
 			user.setActive(true);
 			userRepo.save(user);
-		}
-		for (AppUser user : userRepo.findAll()) {
-			ensurePerson(user.getEmail());
 		}
 		log.info("Access: {} user account(s), {} role(s)", userRepo.count(), roleRepo.count());
 	}

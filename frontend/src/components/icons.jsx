@@ -97,3 +97,7 @@ export const BellIcon = () => (
 export const SendIcon = () => (
   <Icon d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2 .01 7Z" />
 );
+
+export const CalendarIcon = () => (
+  <Icon d="M7 2h2v2h6V2h2v2h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3V2Zm12 8H5v9h14v-9ZM7 12h4v4H7v-4Z" />
+);

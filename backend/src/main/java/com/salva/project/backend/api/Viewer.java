@@ -20,6 +20,11 @@ public record Viewer(String email, Set<Permission> permissions, Long personId) {
 		return permissions.contains(Permission.FINANCE_VIEW);
 	}
 
+	/** Works with the requests (staff); without it, a client who sees only their own upcoming trips. */
+	public boolean staff() {
+		return permissions.contains(Permission.REQUESTS_VIEW);
+	}
+
 	/** May change the team, values, payments and requester (not just their own trip's details). */
 	public boolean editsEverything() {
 		return seesAll() && seesFinance();
