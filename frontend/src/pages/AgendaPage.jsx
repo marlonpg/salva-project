@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeftIcon, ChevronRightIcon } from "../components/icons";
-import { useAgenda, useClientRequest } from "../hooks/queries";
+import { useAgenda, useBlockDay, useBlockedDates, useClientRequest, useUnblockDay } from "../hooks/queries";
 import { useUrlState } from "../hooks/useUrlState";
 import { currentMonthKey, monthLabel, shiftMonth } from "../lib/finance";
 import { todayIso } from "../lib/format";
@@ -71,12 +71,61 @@ function DayItem({ item, statuses, linkable }) {
   );
 }
 
+/** Manager's control in the day panel: block the day for client requests, or free it again. */
+function BlockControl({ day, blocked }) {
+  const toast = useToast();
+  const block = useBlockDay();
+  const unblock = useUnblockDay();
+  const [editing, setEditing] = useState(false);
+  const [reason, setReason] = useState("");
+
+  async function confirmBlock(event) {
+    event.preventDefault();
+    try {
+      await block.mutateAsync({ day, reason });
+      toast.success("Dia bloqueado para pedidos de clientes");
+      setEditing(false);
+      setReason("");
+    } catch (error) {
+      toast.error(error.message);
+    }
+  }
+
+  async function doUnblock() {
+    try {
+      await unblock.mutateAsync(day);
+      toast.success("Dia liberado");
+    } catch (error) {
+      toast.error(error.message);
+    }
+  }
+
+  if (blocked) {
+    return <Button size="sm" onClick={doUnblock} busy={unblock.isPending}>Desbloquear dia</Button>;
+  }
+  if (!editing) {
+    return <Button size="sm" onClick={() => setEditing(true)}>Bloquear dia</Button>;
+  }
+  return (
+    <form className="block-form" onSubmit={confirmBlock}>
+      <label>
+        Motivo (só a equipe vê)
+        <input autoFocus maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex.: feriado, sem equipe" />
+      </label>
+      <div className="form-actions">
+        <Button size="sm" onClick={() => setEditing(false)}>Cancelar</Button>
+        <Button size="sm" type="submit" variant="primary" busy={block.isPending}>Bloquear</Button>
+      </div>
+    </form>
+  );
+}
+
 const emptyRequest = (date, contact) => ({
   serviceDate: date, serviceTime: "", patientName: "", patientSpecies: "", pickupAddress: "", destinationAddress: "", contact, notes: ""
 });
 
 /** The form a client fills in to ask for a transport. */
-function RequestModal({ open, initial, onClose }) {
+function RequestModal({ open, initial, onClose, isBlocked }) {
   const toast = useToast();
   const send = useClientRequest();
   const [form, setForm] = useState(initial);
@@ -110,6 +159,9 @@ function RequestModal({ open, initial, onClose }) {
           <label>
             Data
             <input type="date" required min={todayIso()} value={form.serviceDate} onChange={update("serviceDate")} />
+            {isBlocked(form.serviceDate) && (
+              <small className="field-hint field-warn" role="alert">Este dia não está disponível. Escolha outra data.</small>
+            )}
           </label>
           <label>
             Horário preferido
@@ -143,7 +195,13 @@ function RequestModal({ open, initial, onClose }) {
           Observações
           <textarea maxLength={500} rows={3} value={form.notes} onChange={update("notes")} placeholder="Algo que a equipe precise saber" />
         </label>
-        <FormActions onCancel={guardedClose} busy={send.isPending} submitLabel="Enviar pedido" busyLabel="Enviando..." />
+        <FormActions
+          onCancel={guardedClose}
+          busy={send.isPending}
+          disabled={isBlocked(form.serviceDate)}
+          submitLabel="Enviar pedido"
+          busyLabel="Enviando..."
+        />
       </form>
       {discard.dialog}
     </Modal>
@@ -157,6 +215,7 @@ function RequestModal({ open, initial, onClose }) {
 export default function AgendaPage() {
   const { can, me } = usePermissions();
   const staff = can("REQUESTS_VIEW");
+  const manager = can("REQUESTS_EDIT") && can("REQUESTS_VIEW_ALL") && can("FINANCE_VIEW");
   const statuses = useStatusCatalog();
   const today = todayIso();
   const thisMonth = currentMonthKey();
@@ -167,6 +226,11 @@ export default function AgendaPage() {
 
   const cells = useMemo(() => monthGrid(month), [month]);
   const agendaQuery = useAgenda(cells[0], cells[cells.length - 1]);
+  const blockedQuery = useBlockedDates(cells[0], cells[cells.length - 1]);
+  const blockedByDay = useMemo(
+    () => new Map((blockedQuery.data ?? []).map((b) => [b.day, b])),
+    [blockedQuery.data]
+  );
 
   const byDay = useMemo(() => {
     const map = new Map();
@@ -180,7 +244,8 @@ export default function AgendaPage() {
   // the selected day follows the month being viewed
   const day = pickedDay.startsWith(month) ? pickedDay : (today.startsWith(month) ? today : `${month}-01`);
   const dayItems = byDay.get(day) ?? [];
-  const canAskFor = (iso) => !staff && iso >= today;
+  const dayBlocked = blockedByDay.get(day);
+  const canAskFor = (iso) => !staff && iso >= today && !blockedByDay.has(iso);
 
   function goMonth(key) {
     setSelected(key);
@@ -198,7 +263,7 @@ export default function AgendaPage() {
         <IconButton icon={ChevronRightIcon} label="Próximo mês" onClick={() => goMonth(shiftMonth(month, 1))} />
         {month !== thisMonth && <Button size="sm" onClick={() => goMonth(thisMonth)}>Hoje</Button>}
         {!staff && (
-          <Button variant="primary" className="calendar-cta" onClick={() => askFor(day >= today ? day : today)}>
+          <Button variant="primary" className="calendar-cta" onClick={() => askFor(canAskFor(day) ? day : "")}>
             + Pedir transporte
           </Button>
         )}
@@ -222,7 +287,7 @@ export default function AgendaPage() {
               const past = iso < today;
               const classes = ["calendar-day",
                 outside && "is-outside", past && "is-past", iso === today && "is-today", iso === day && "is-selected",
-                items.length > 0 && "has-items"].filter(Boolean).join(" ");
+                items.length > 0 && "has-items", blockedByDay.has(iso) && "is-blocked"].filter(Boolean).join(" ");
               return (
                 <button
                   key={iso}
@@ -230,11 +295,12 @@ export default function AgendaPage() {
                   role="gridcell"
                   className={classes}
                   aria-selected={iso === day}
-                  aria-label={`${longDay(iso, today)}: ${items.length ? `${items.length} transporte(s)` : "livre"}`}
+                  aria-label={`${longDay(iso, today)}: ${items.length ? `${items.length} transporte(s)` : "livre"}${blockedByDay.has(iso) ? ", bloqueado" : ""}`}
                   onClick={() => setPickedDay(iso)}
                   onDoubleClick={() => canAskFor(iso) && askFor(iso)}
                 >
                   <span className="calendar-date">{Number(iso.slice(8))}</span>
+                  {blockedByDay.has(iso) && <span className="calendar-blocked">{staff ? "Bloqueado" : "Indisponível"}</span>}
                   <span className="calendar-chips">
                     {items.slice(0, MAX_CHIPS).map((item) => (
                       <span
@@ -254,6 +320,13 @@ export default function AgendaPage() {
 
           <aside className="calendar-day-panel" aria-live="polite">
             <h3>{longDay(day, today)}</h3>
+            {dayBlocked && (
+              <p className="calendar-blocked-note">
+                {staff
+                  ? <>Bloqueado para pedidos de clientes{dayBlocked.reason ? `: ${dayBlocked.reason}` : "."}</>
+                  : "Este dia não está disponível para pedidos."}
+              </p>
+            )}
             {dayItems.length === 0 ? (
               <p className="muted">{staff ? "Nenhum transporte neste dia." : "Nenhum transporte seu neste dia."}</p>
             ) : (
@@ -264,11 +337,17 @@ export default function AgendaPage() {
             {canAskFor(day) && (
               <Button onClick={() => askFor(day)}>+ Pedir transporte para este dia</Button>
             )}
+            {manager && day >= today && <BlockControl key={day} day={day} blocked={Boolean(dayBlocked)} />}
           </aside>
         </div>
       )}
 
-      <RequestModal open={requestForm != null} initial={requestForm ?? emptyRequest(today, "")} onClose={() => setRequestForm(null)} />
+      <RequestModal
+        open={requestForm != null}
+        initial={requestForm ?? emptyRequest(today, "")}
+        onClose={() => setRequestForm(null)}
+        isBlocked={(iso) => blockedByDay.has(iso)}
+      />
     </>
   );
 }

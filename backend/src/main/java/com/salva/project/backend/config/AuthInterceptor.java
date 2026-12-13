@@ -82,6 +82,10 @@ public class AuthInterceptor implements HandlerInterceptor {
 			// anyone signed in may ask for a transport; it waits for the team's approval
 			return SIGNED_IN;
 		}
+		if (under(path, "/api/agenda/blocked") && !read) {
+			// the service also requires seeing everything and the money (the manager)
+			return EnumSet.of(Permission.REQUESTS_EDIT);
+		}
 		if (under(path, "/api/agenda")) {
 			// everyone's home page; what each one sees is filtered by the service
 			return read ? SIGNED_IN : null;

@@ -1234,3 +1234,27 @@ databaseChangeLog:
               - column: { name: enabled, valueBoolean: false }
               - column: { name: frequency, value: WEEKLY }
               - column: { name: threshold, valueNumeric: 7 }
+
+  - changeSet:
+      id: 022-blocked-dates
+      author: salva
+      comment: Days blocked on the calendar; clients cannot request transports on them.
+      changes:
+        - createTable:
+            tableName: blocked_date
+            columns:
+              - column: { name: day, type: DATE, constraints: { primaryKey: true } }
+              - column: { name: reason, type: VARCHAR(200) }
+              - column: { name: created_by, type: VARCHAR(255) }
+              - column: { name: created_at, type: TIMESTAMP, constraints: { nullable: false } }
+
+  - changeSet:
+      id: 023-blocked-dates-column
+      author: salva
+      comment: DAY is a reserved word in H2, so queries on blocked_date.day failed. The table was still empty.
+      changes:
+        - renameColumn:
+            tableName: blocked_date
+            oldColumnName: day
+            newColumnName: blocked_on
+            columnDataType: DATE

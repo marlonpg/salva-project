@@ -3575,3 +3575,41 @@ a.agenda-item:hover {
   display: flex;
   gap: 6px;
 }
+
+/* blocked days */
+.calendar-day.is-blocked {
+  background: repeating-linear-gradient(135deg, var(--panel), var(--panel) 6px, var(--panel-2) 6px, var(--panel-2) 12px);
+}
+
+.calendar-blocked {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.calendar-blocked-note {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
+.block-form {
+  display: grid;
+  gap: 8px;
+}
+
+.block-form .form-actions {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .calendar-blocked {
+    font-size: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--danger);
+  }
+}

@@ -624,3 +624,31 @@ export function useRunRoutine() {
       .map((queryKey) => queryClient.invalidateQueries({ queryKey })))
   });
 }
+
+/* ---------- Blocked dates (calendar) ---------- */
+
+const blockedKey = ["agenda-blocked"];
+
+export function useBlockedDates(from, to) {
+  return useQuery({
+    queryKey: [...blockedKey, from, to],
+    queryFn: () => api(`/agenda/blocked?from=${from}&to=${to}`, { fallbackError: "Falha ao carregar dias bloqueados" }),
+    placeholderData: (previous) => previous
+  });
+}
+
+export function useBlockDay() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ day, reason }) => api(`/agenda/blocked/${day}`, { method: "PUT", body: { reason }, fallbackError: "Falha ao bloquear o dia" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: blockedKey })
+  });
+}
+
+export function useUnblockDay() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (day) => api(`/agenda/blocked/${day}`, { method: "DELETE", fallbackError: "Falha ao desbloquear o dia" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: blockedKey })
+  });
+}

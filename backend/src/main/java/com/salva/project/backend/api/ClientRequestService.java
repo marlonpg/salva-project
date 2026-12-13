@@ -39,16 +39,18 @@ public class ClientRequestService {
 	private final PersonRepository people;
 	private final NotificationRepository notifications;
 	private final ZoneId zone;
+	private final BlockedDateService blockedDates;
 
 	public ClientRequestService(TransportRequestRepository repository, TransportRequestService requests,
 			RequestStatusService statuses, PersonRepository people, NotificationRepository notifications,
-			@Value("${app.invoices.zone:America/Sao_Paulo}") String zone) {
+			BlockedDateService blockedDates, @Value("${app.invoices.zone:America/Sao_Paulo}") String zone) {
 		this.repository = repository;
 		this.requests = requests;
 		this.statuses = statuses;
 		this.people = people;
 		this.notifications = notifications;
 		this.zone = ZoneId.of(zone);
+		this.blockedDates = blockedDates;
 	}
 
 	@Transactional
@@ -59,6 +61,10 @@ public class ClientRequestService {
 		}
 		if (payload.serviceDate() == null || payload.serviceDate().isBefore(LocalDate.now(zone))) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escolha uma data de hoje em diante.");
+		}
+		if (blockedDates.isBlocked(payload.serviceDate())) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+				"Este dia não está disponível para pedidos. Escolha outra data ou fale com a Equipe Salva.");
 		}
 		String pickup = TransportRequestService.blankToNull(payload.pickupAddress(), 500);
 		String destination = TransportRequestService.blankToNull(payload.destinationAddress(), 500);
