@@ -35,7 +35,9 @@ public class Notification {
 		/** Internal: medications out of stock or running low. */
 		STOCK_LOW,
 		/** To a client: a payment is overdue. */
-		PAYMENT_REMINDER
+		PAYMENT_REMINDER,
+		/** Internal: transports whose team is still to be paid. */
+		TEAM_TO_PAY
 	}
 
 	public enum Channel {

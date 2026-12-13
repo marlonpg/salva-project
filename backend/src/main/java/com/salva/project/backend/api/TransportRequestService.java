@@ -166,6 +166,7 @@ public class TransportRequestService {
 			entity.setUpdatedAt(payload.updatedAt());
 		}
 		entity.setTeam(toTeamEntities(payload.team()));
+		entity.setTeamPaidOn(payload.teamPaidOn());
 		entity.setPayments(toPaymentEntities(payload.payments(), payload.amount()));
 	}
 
@@ -300,7 +301,8 @@ public class TransportRequestService {
 			entity.getPatientSpecies(),
 			entity.getContact(),
 			entity.getApproval() == null ? null : entity.getApproval().name(),
-			entity.getApprovalNote()
+			entity.getApprovalNote(),
+			entity.getTeamPaidOn()
 		);
 	}
 

@@ -147,6 +147,7 @@ public class RoutineService {
 					case STOCK_EXPIRING -> stockExpiring(routine);
 					case STOCK_LOW -> stockLow(routine);
 					case PAYMENT_OVERDUE -> paymentOverdue(routine);
+					case TEAM_TO_PAY -> teamToPay(routine);
 				};
 			});
 		} catch (RuntimeException e) {
@@ -271,6 +272,29 @@ public class RoutineService {
 		}
 		return byClient.size() + " cliente(s) com pagamento atrasado: mensagens preparadas"
 			+ (withoutEmail > 0 ? " (" + withoutEmail + " sem e-mail)" : "") + ".";
+	}
+
+	private String teamToPay(Routine routine) {
+		int days = routine.getThreshold() == null ? 1 : routine.getThreshold();
+		LocalDate limit = LocalDate.now(zone).minusDays(days);
+		List<RoutineMessages.TeamToPay> list = requests.findAll().stream()
+			.filter(r -> r.getApproval() == null && r.getTeamPaidOn() == null && !r.getTeam().isEmpty())
+			.filter(r -> r.getServiceDate() != null && !r.getServiceDate().isAfter(limit))
+			.sorted(Comparator.comparing(TransportRequest::getServiceDate))
+			.map(r -> new RoutineMessages.TeamToPay(r.getServiceDate(),
+				r.getPatientName() != null ? r.getPatientName() : r.getDescription(),
+				r.getTeam().stream()
+					.map(m -> m.getPersonName() + ": " + InvoiceService.money(m.getAmount() == null ? BigDecimal.ZERO : m.getAmount()))
+					.toList(),
+				r.getTeam().stream().map(m -> m.getAmount() == null ? BigDecimal.ZERO : m.getAmount())
+					.reduce(BigDecimal.ZERO, BigDecimal::add)))
+			.toList();
+		if (list.isEmpty()) {
+			return "Nenhuma equipe a pagar.";
+		}
+		upsertInternal(routine, Notification.Kind.TEAM_TO_PAY, "Equipe a pagar: " + list.size() + " transporte(s)",
+			RoutineMessages.teamToPayBody(list));
+		return list.size() + " transporte(s) com equipe a pagar: mensagem preparada.";
 	}
 
 	/* ------------------------------------------------------------ helpers */

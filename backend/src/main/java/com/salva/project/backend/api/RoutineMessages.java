@@ -84,6 +84,22 @@ final class RoutineMessages {
 			.append("Obrigado!\nEquipe Salva.").toString();
 	}
 
+	record TeamToPay(LocalDate date, String what, List<String> members, BigDecimal total) {
+	}
+
+	static String teamToPayBody(List<TeamToPay> transports) {
+		BigDecimal total = transports.stream().map(TeamToPay::total).reduce(BigDecimal.ZERO, BigDecimal::add);
+		StringBuilder text = new StringBuilder("Olá!\n\nTransportes com a equipe ainda não marcada como paga:\n\n");
+		for (TeamToPay t : transports) {
+			text.append("- ").append(t.date().format(DATE))
+				.append(t.what() != null && !t.what().isBlank() ? " · " + t.what() : "")
+				.append(" · ").append(InvoiceService.money(t.total())).append('\n');
+			t.members().forEach(m -> text.append("    ").append(m).append('\n'));
+		}
+		return text.append("\nTotal a pagar: ").append(InvoiceService.money(total)).append("\n\n")
+			.append("Depois de pagar, marque \"Equipe paga\" na solicitação.\n\nSistema Salva.").toString();
+	}
+
 	private static String qty(BigDecimal value, String unit) {
 		return value.stripTrailingZeros().toPlainString() + (unit == null || unit.isBlank() ? "" : " " + unit);
 	}

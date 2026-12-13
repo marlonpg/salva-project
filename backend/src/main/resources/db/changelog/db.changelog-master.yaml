@@ -1258,3 +1258,27 @@ databaseChangeLog:
             oldColumnName: day
             newColumnName: blocked_on
             columnDataType: DATE
+
+  - changeSet:
+      id: 024-team-paid-per-transport
+      author: salva
+      comment: >
+        The team is paid per transport. History before December 2026 was already paid (the team is paid
+        right after each transport), so it is marked paid on its service date; December is left to check.
+      changes:
+        - addColumn:
+            tableName: transport_request
+            columns:
+              - column: { name: team_paid_on, type: DATE }
+        - sql:
+            sql: >
+              UPDATE transport_request SET team_paid_on = service_date
+              WHERE service_date < DATE '2026-12-01'
+              AND EXISTS (SELECT 1 FROM transport_request_team t WHERE t.transport_request_id = transport_request.id)
+        - insert:
+            tableName: routine
+            columns:
+              - column: { name: code, value: TEAM_TO_PAY }
+              - column: { name: enabled, valueBoolean: true }
+              - column: { name: frequency, value: DAILY }
+              - column: { name: threshold, valueNumeric: 1 }

@@ -43,7 +43,7 @@ public final class RequestVisibility {
 		return new TransportRequestPayload(r.id(), r.status(), r.description(), r.requester(), r.requesterIdNumber(),
 			r.requesterEmail(), r.serviceDate(), r.createdAt(), r.updatedAt(), null, null, null, team, r.medications(),
 			r.requesterPersonId(), List.of(), r.serviceTime(), r.pickupAddress(), r.destinationAddress(), r.patientName(),
-			r.patientSpecies(), r.contact(), r.approval(), r.approvalNote());
+			r.patientSpecies(), r.contact(), r.approval(), r.approvalNote(), r.teamPaidOn());
 	}
 
 	/** Clients have no history on the Agenda: their range never starts before today. */

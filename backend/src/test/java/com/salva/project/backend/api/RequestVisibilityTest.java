@@ -36,7 +36,7 @@ class RequestVisibilityTest {
 				new TransportRequestTeamPayload(null, "Driver", Role.DRIVER, new BigDecimal("100"), DRIVER)),
 			List.of(), CLIENT,
 			List.of(new TransportRequestPaymentPayload(null, LocalDate.of(2026, 12, 5), new BigDecimal("500"), PaymentMethod.PIX, null)),
-			LocalTime.of(9, 30), "Clínica A", "Hospital B", "Thor", "Cão", "11 99999-0000", null, null);
+			LocalTime.of(9, 30), "Clínica A", "Hospital B", "Thor", "Cão", "11 99999-0000", null, null, null);
 	}
 
 	private static Viewer viewer(Long personId, Permission... permissions) {

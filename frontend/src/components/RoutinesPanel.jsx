@@ -22,6 +22,12 @@ const ROUTINES = {
     threshold: { label: "Avisar quando o disponível for até", suffix: "(0 = só os zerados)" },
     internal: true
   },
+  TEAM_TO_PAY: {
+    title: "Equipe a pagar",
+    description: "Lista os transportes já feitos cuja equipe ainda não foi marcada como paga, com o valor de cada pessoa.",
+    threshold: { label: "Dias depois do transporte", suffix: "dias" },
+    internal: true
+  },
   PAYMENT_OVERDUE: {
     title: "Lembrete de pagamento para clientes",
     description: "Para cada cliente com transporte em status de “pagamento pendente” e valor em aberto, prepara um lembrete por e-mail.",

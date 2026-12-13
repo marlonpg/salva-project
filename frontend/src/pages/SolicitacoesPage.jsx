@@ -47,6 +47,7 @@ const emptyForm = {
   tax: "",
   extraCost: "",
   team: [emptyMember()],
+  teamPaidOn: "",
   medications: [],
   payments: []
 };
@@ -77,6 +78,7 @@ function normalizeForm(row) {
           amount: member.amount ?? ""
         }))
       : [emptyMember()],
+    teamPaidOn: row?.teamPaidOn ?? "",
     medications: (row?.medications || []).map((m) => ({ medicationId: String(m.medicationId), quantity: String(m.quantity) })),
     payments: (row?.payments || []).map((p) => ({
       paidOn: p.paidOn ?? "", amount: p.amount ?? "", method: p.method ?? "PIX", note: p.note ?? ""
@@ -109,6 +111,7 @@ function toPayload(form) {
         role: member.role,
         amount: Number(member.amount || 0)
       })),
+    teamPaidOn: form.teamPaidOn || null,
     medications: form.medications
       .filter((m) => m.medicationId && Number(m.quantity) > 0)
       .map((m) => ({ medicationId: Number(m.medicationId), quantity: Number(m.quantity) })),
@@ -136,6 +139,7 @@ export default function SolicitacoesPage() {
   const canTerms = can("AGREEMENTS_GENERATE");
   const canImport = can("IMPORT_SHEET");
 
+  const today = todayIso();
   const requestsQuery = useTransportRequests();
   // clients' requests waiting for approval (only who edits everything answers them)
   const pendingQuery = usePendingClientRequests({ enabled: editsAll });
@@ -548,7 +552,12 @@ export default function SolicitacoesPage() {
                 <tr key={row.id} data-row-id={row.id} className={flashId === row.id ? "row-flash" : undefined} style={{ "--i": Math.min(i, 12) }}>
                   <td data-label="Nº" className="row-num">{rowNumbers.get(row.id)}</td>
                   <td data-label="Data">{formatDate(row.serviceDate)}</td>
-                  <td data-label="Status"><StatusTag status={row.status} label={statuses.label(row.status)} tone={statuses.tone(row.status)} /></td>
+                  <td data-label="Status">
+                    <StatusTag status={row.status} label={statuses.label(row.status)} tone={statuses.tone(row.status)} />
+                    {seesMoney && !row.teamPaidOn && row.team?.length > 0 && row.serviceDate && row.serviceDate < today && (
+                      <span className="team-unpaid">Equipe a pagar</span>
+                    )}
+                  </td>
                   <td data-label="Descrição" className="description-cell">
                     {row.description || <span className="muted">Sem descrição</span>}
                     {row.medications?.length > 0 && (
@@ -751,6 +760,18 @@ export default function SolicitacoesPage() {
                 </div>
               ))}
             </div>
+            {(seesMoney || form.teamPaidOn) && (
+              <div className="team-paid">
+                <label>
+                  Equipe paga em
+                  <input type="date" value={form.teamPaidOn} onChange={(event) => updateForm("teamPaidOn", event.target.value)} />
+                </label>
+                {editsAll && !form.teamPaidOn && (
+                  <Button size="sm" onClick={() => updateForm("teamPaidOn", todayIso())}>Marcar como paga hoje</Button>
+                )}
+                {!form.teamPaidOn && <small className="field-hint">Ainda não paga.</small>}
+              </div>
+            )}
           </fieldset>
           </div>
 

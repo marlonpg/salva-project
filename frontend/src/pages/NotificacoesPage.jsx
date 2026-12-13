@@ -19,7 +19,8 @@ const kindLabels = {
   REQUEST_REJECTED: "Pedido recusado",
   STOCK_EXPIRING: "Medicamentos vencendo",
   STOCK_LOW: "Estoque acabando",
-  PAYMENT_REMINDER: "Lembrete de pagamento"
+  PAYMENT_REMINDER: "Lembrete de pagamento",
+  TEAM_TO_PAY: "Equipe a pagar"
 };
 
 const filters = {

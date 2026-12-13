@@ -32,6 +32,8 @@ public record TransportRequestPayload(
 	String contact,
 	/** PENDING / REJECTED for a client's request; null for a normal, scheduled transport. */
 	String approval,
-	String approvalNote
+	String approvalNote,
+	/** When the team was paid for this transport; null = still to pay. */
+	LocalDate teamPaidOn
 ) {
 }

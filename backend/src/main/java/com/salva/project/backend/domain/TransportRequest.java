@@ -74,6 +74,10 @@ public class TransportRequest {
 	@Column(name = "patient_species", length = 60)
 	private String patientSpecies;
 
+	/** When the team of this transport was paid (everyone at once); null = still to pay. */
+	@Column(name = "team_paid_on")
+	private LocalDate teamPaidOn;
+
 	/** Null for transports the team created; set for those a client asked for (see {@link Approval}). */
 	@Enumerated(EnumType.STRING)
 	@Column(length = 16)
@@ -342,5 +346,13 @@ public class TransportRequest {
 
 	public void setApprovalNote(String approvalNote) {
 		this.approvalNote = approvalNote;
+	}
+
+	public LocalDate getTeamPaidOn() {
+		return teamPaidOn;
+	}
+
+	public void setTeamPaidOn(LocalDate teamPaidOn) {
+		this.teamPaidOn = teamPaidOn;
 	}
 }

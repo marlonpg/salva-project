@@ -3613,3 +3613,28 @@ a.agenda-item:hover {
     background: var(--danger);
   }
 }
+
+/* team paid per transport */
+.team-paid {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.team-paid label {
+  min-width: 180px;
+}
+
+.team-paid .field-hint {
+  margin: 0 0 10px;
+}
+
+.team-unpaid {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--warn);
+}

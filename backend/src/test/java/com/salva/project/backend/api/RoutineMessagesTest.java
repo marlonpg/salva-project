@@ -52,4 +52,13 @@ class RoutineMessagesTest {
 		assertTrue(payment.contains("20/11/2026 · Thor"));
 		assertTrue(payment.contains("Total: R$"));
 	}
+
+	@Test
+	void teamToPayListsEveryMemberAndTheTotal() {
+		String body = RoutineMessages.teamToPayBody(List.of(new RoutineMessages.TeamToPay(LocalDate.of(2026, 12, 5), "Thor",
+			List.of("Vitória: R$ 150,00", "Rafa: R$ 100,00"), new BigDecimal("250"))));
+		assertTrue(body.contains("05/12/2026 · Thor"));
+		assertTrue(body.contains("Vitória: R$ 150,00"));
+		assertTrue(body.contains("Total a pagar: R$"));
+	}
 }

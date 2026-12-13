@@ -25,7 +25,9 @@ public class Routine {
 		/** Medications whose available stock is at or below `threshold`. */
 		STOCK_LOW,
 		/** Clients with a payment pending for more than `threshold` days after the transport. */
-		PAYMENT_OVERDUE
+		PAYMENT_OVERDUE,
+		/** Transports done more than `threshold` days ago whose team is not marked as paid. */
+		TEAM_TO_PAY
 	}
 
 	public enum Frequency {
