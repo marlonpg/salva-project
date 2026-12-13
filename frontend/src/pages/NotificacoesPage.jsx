@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { SendIcon } from "../components/icons";
+import RoutinesPanel from "../components/RoutinesPanel";
 import { useDiscardNotification, useNotifications, useSendNotification, useUpdateNotification } from "../hooks/queries";
 import { useUrlState } from "../hooks/useUrlState";
 import { formatDateTime as dateTime } from "../lib/format";
@@ -15,7 +16,10 @@ const statusInfo = {
 const kindLabels = {
   INVOICE_REQUEST: "Pedido de nota fiscal",
   REQUEST_APPROVED: "Transporte confirmado",
-  REQUEST_REJECTED: "Pedido recusado"
+  REQUEST_REJECTED: "Pedido recusado",
+  STOCK_EXPIRING: "Medicamentos vencendo",
+  STOCK_LOW: "Estoque acabando",
+  PAYMENT_REMINDER: "Lembrete de pagamento"
 };
 
 const filters = {
@@ -126,10 +130,26 @@ function NotificationCard({ notification, toast, onDiscard }) {
   );
 }
 
+/** Messages to review vs. the routines that prepare them. */
+function PageTabs({ tab, setTab, todo }) {
+  return (
+    <Tabs
+      label="Seção"
+      value={tab}
+      onChange={setTab}
+      options={[
+        { value: "mensagens", label: "Mensagens", count: todo },
+        { value: "rotinas", label: "Rotinas" }
+      ]}
+    />
+  );
+}
+
 export default function NotificacoesPage() {
   const toast = useToast();
   const query = useNotifications();
   const discard = useDiscardNotification();
+  const [tab, setTab] = useUrlState("aba", "mensagens");
   const [filter, setFilter] = useUrlState("filtro", "TODO");
   const [confirmDiscard, setConfirmDiscard] = useState(null);
   const list = query.data ?? [];
@@ -149,8 +169,18 @@ export default function NotificacoesPage() {
     }
   }
 
+  if (tab === "rotinas") {
+    return (
+      <>
+        <PageTabs tab={tab} setTab={setTab} todo={counts.TODO} />
+        <RoutinesPanel />
+      </>
+    );
+  }
+
   return (
     <>
+      <PageTabs tab={tab} setTab={setTab} todo={counts.TODO} />
       <Tabs
         label="Filtro"
         value={filter}
@@ -163,7 +193,7 @@ export default function NotificacoesPage() {
         <ErrorRetry query={query} />
         {query.isSuccess && !filtered.length && (
           filter === "TODO"
-            ? <EmptyState title="Nada para revisar" hint="No dia 1º de cada mês aparecem aqui os pedidos de nota fiscal para a equipe." />
+            ? <EmptyState title="Nada para revisar" hint="As mensagens preparadas pelas rotinas e pelos pedidos de clientes aparecem aqui." />
             : <EmptyState title="Nenhuma mensagem aqui" />
         )}
         {filtered.map((n) => (
@@ -174,7 +204,9 @@ export default function NotificacoesPage() {
       <ConfirmDialog
         open={Boolean(confirmDiscard)}
         title="Descartar esta mensagem?"
-        message={confirmDiscard ? `A mensagem para ${confirmDiscard.recipientName || "o destinatário"} não será enviada. A nota continua em Notas fiscais.` : ""}
+        message={confirmDiscard
+          ? `A mensagem para ${confirmDiscard.recipientName || "o destinatário"} não será enviada.${confirmDiscard.kind === "INVOICE_REQUEST" ? " A nota continua em Notas fiscais." : ""}`
+          : ""}
         confirmLabel="Descartar"
         busy={discard.isPending}
         onConfirm={doDiscard}

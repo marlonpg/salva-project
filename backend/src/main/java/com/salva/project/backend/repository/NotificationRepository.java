@@ -17,6 +17,11 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 	@Query("select n from Notification n where n.invoice = :invoice")
 	List<Notification> findByInvoice(@Param("invoice") Invoice invoice);
 
+	/** Still waiting for review (pending or failed): a routine refreshes these instead of piling up new ones. */
+	@Query("select n from Notification n where n.kind = :kind and n.status in ("
+		+ "com.salva.project.backend.domain.Notification.Status.PENDING, com.salva.project.backend.domain.Notification.Status.FAILED)")
+	List<Notification> findOpenByKind(@Param("kind") Notification.Kind kind);
+
 	@Query("select count(n) from Notification n where n.status = com.salva.project.backend.domain.Notification.Status.PENDING")
 	long countPending();
 }

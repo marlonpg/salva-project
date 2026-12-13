@@ -3485,3 +3485,93 @@ a.agenda-item:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============ Rotinas (Notificações) ============ */
+.routine-list {
+  display: grid;
+  gap: 12px;
+}
+
+.routine-list > .field-hint {
+  margin: 0;
+}
+
+.routine-card {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.routine-card.is-off {
+  background: var(--panel-2);
+}
+
+.routine-card.is-off h3,
+.routine-card.is-off .routine-fields {
+  opacity: 0.65;
+}
+
+.routine-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.routine-card h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.routine-card header p {
+  margin: 0;
+}
+
+.routine-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.routine-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.routine-number {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.routine-number input {
+  width: 90px;
+}
+
+.routine-card footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.routine-result {
+  font-size: 0.88rem;
+}
+
+.routine-result.is-failed {
+  color: var(--danger);
+}
+
+.routine-actions {
+  display: flex;
+  gap: 6px;
+}

@@ -29,7 +29,13 @@ public class Notification {
 		/** A client's transport request was accepted. */
 		REQUEST_APPROVED,
 		/** A client's transport request was declined. */
-		REQUEST_REJECTED
+		REQUEST_REJECTED,
+		/** Internal: medication lots expiring soon. */
+		STOCK_EXPIRING,
+		/** Internal: medications out of stock or running low. */
+		STOCK_LOW,
+		/** To a client: a payment is overdue. */
+		PAYMENT_REMINDER
 	}
 
 	public enum Channel {

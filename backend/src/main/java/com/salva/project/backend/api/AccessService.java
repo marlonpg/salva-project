@@ -323,7 +323,7 @@ public class AccessService implements ApplicationRunner {
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Perfil não encontrado: " + id));
 	}
 
-	private List<String> serverAdminEmails() {
+	public List<String> serverAdminEmails() {
 		if (adminEmailsConfig == null || adminEmailsConfig.isBlank()) {
 			return List.of();
 		}

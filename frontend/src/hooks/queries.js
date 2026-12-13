@@ -595,3 +595,32 @@ function useAnswerRequest(action, fallbackError) {
 
 export const useApproveRequest = () => useAnswerRequest("approve", "Falha ao aprovar");
 export const useRejectRequest = () => useAnswerRequest("reject", "Falha ao recusar");
+
+/* ---------- Routines (Notificações > Rotinas) ---------- */
+
+const routinesKey = [...notificationKeys.all, "routines"];
+
+export function useRoutines() {
+  return useQuery({
+    queryKey: routinesKey,
+    queryFn: () => api("/notifications/routines", { fallbackError: "Falha ao carregar rotinas" })
+  });
+}
+
+export function useUpdateRoutine() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ code, payload }) => api(`/notifications/routines/${code}`, { method: "PUT", body: payload, fallbackError: "Falha ao salvar a rotina" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: routinesKey })
+  });
+}
+
+/** Running one may prepare messages (and notas fiscais), so those refresh too. */
+export function useRunRoutine() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (code) => api(`/notifications/routines/${code}/run`, { method: "POST", fallbackError: "Falha ao rodar a rotina" }),
+    onSuccess: () => Promise.all([notificationKeys.all, invoiceKeys.all]
+      .map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+  });
+}
